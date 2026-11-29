@@ -14,7 +14,7 @@ it.each(mockAccounts)("starts and ends a session for role $role", async ({ email
 it("returns contract errors and registers users only", async () => {
   const api = createMockAuth(0);
   const registration = {
-    email: "new@webtest.example", password: "example password",
+    email: "new@webtest.example", password: "mockPass",
     consent: true as const, consentVersion: MOCK_CONSENT_VERSION,
   };
   await expect(api.login(registration)).rejects.toMatchObject({ status: 401, code: "INVALID_CREDENTIALS" });
