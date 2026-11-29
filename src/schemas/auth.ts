@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_REGISTRATION_PASSWORD_LENGTH, MIN_REGISTRATION_PASSWORD_LENGTH } from "../config/limits";
 
 export const roleSchema = z.enum(["admin", "user"]);
 
@@ -11,7 +12,7 @@ export const loginRequestSchema = z.object({
 
 export const registerRequestSchema = z.strictObject({
   email: emailSchema,
-  password: z.string().min(12).max(128),
+  password: z.string().min(MIN_REGISTRATION_PASSWORD_LENGTH).max(MAX_REGISTRATION_PASSWORD_LENGTH),
   consent: z.literal(true),
   consentVersion: z.string().regex(/\S/),
 });

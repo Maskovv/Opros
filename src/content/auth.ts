@@ -1,9 +1,11 @@
+import { MAX_REGISTRATION_PASSWORD_LENGTH, MIN_REGISTRATION_PASSWORD_LENGTH } from "../config/limits";
+
 export const authText = {
   login: "Вход",
   register: "Регистрация",
   email: "Электронная почта",
   password: "Пароль",
-  passwordHint: "От 12 до 128 символов.",
+  passwordHint: `От ${MIN_REGISTRATION_PASSWORD_LENGTH} до ${MAX_REGISTRATION_PASSWORD_LENGTH} символов.`,
   signIn: "Войти",
   signUp: "Создать аккаунт",
   signOut: "Выйти",

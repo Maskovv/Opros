@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { loginRequestSchema, registerRequestSchema, registerResponseSchema, sessionResponseSchema } from "./auth";
 
 const email = "participant@example.test";
-const registration = { email, password: "a".repeat(12), consent: true, consentVersion: "v1" };
+const registration = { email, password: "a".repeat(8), consent: true, consentVersion: "v1" };
 const id = "bde1d162-1b7e-465a-8ff9-a85ef4848796";
 
 describe("вход", () => {
@@ -16,12 +16,12 @@ describe("вход", () => {
 });
 
 describe("регистрация", () => {
-  it.each([12, 128])("принимает пароль длиной %i", (length) => {
+  it.each([8, 128])("принимает пароль длиной %i", (length) => {
     const input = { ...registration, password: "a".repeat(length) };
     expect(registerRequestSchema.parse(input)).toEqual(input);
   });
 
-  it.each([11, 129])("отклоняет пароль длиной %i", (length) => {
+  it.each([7, 129])("отклоняет пароль длиной %i", (length) => {
     expect(registerRequestSchema.safeParse({ ...registration, password: "a".repeat(length) }).success).toBe(false);
   });
 
