@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_ADMIN_PAGE_SIZE } from "../config/limits";
 
 export const apiErrorSchema = z.object({
   error: z.object({
@@ -17,6 +18,12 @@ const paginationParameterSchema = z.union([
 export const paginationQuerySchema = z.object({
   page: paginationParameterSchema,
   pageSize: paginationParameterSchema,
+});
+
+export const adminListQuerySchema = z.object({
+  page: paginationParameterSchema.optional(),
+  pageSize: paginationParameterSchema.pipe(positiveIntegerSchema.max(MAX_ADMIN_PAGE_SIZE)).optional(),
+  search: z.string().trim().optional(),
 });
 
 export function paginatedResponseSchema<ItemSchema extends z.ZodType>(itemSchema: ItemSchema) {
