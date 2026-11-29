@@ -1,0 +1,12 @@
+/src/app/api/            @KotameNekon
+/prisma/                 @KotameNekon
+/src/server/             @KotameNekon
+/src/components/         @Maskovv
+/src/content/            @Maskovv
+/src/styles/             @Maskovv
+/src/mocks/              @Maskovv
+/src/types/              @Maskovv @KotameNekon
+/src/schemas/            @Maskovv @KotameNekon
+/docs/API_CONTRACT.md    @Maskovv @KotameNekon
+/docs/CONSTANTS.md       @Maskovv @KotameNekon
+/AGENTS.md               @Maskovv
