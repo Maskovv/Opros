@@ -1,0 +1,143 @@
+"use client";
+
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { useState, type FormEvent } from "react";
+import { adminEventsApi } from "../../api/admin-events";
+import { ApiError } from "../../api/client";
+import { adminText as text } from "../../content/admin-events";
+import { createAdminEventSchema } from "../../schemas/admin-events";
+import type { AdminEvent, AdminEventListQuery } from "../../types/admin-events";
+import { Pagination } from "./list-controls";
+
+const listKey = ["admin", "events"] as const;
+
+export function EventList() {
+  const client = useQueryClient();
+  const [filters, setFilters] = useState<AdminEventListQuery>({ page: 1 });
+  const [editing, setEditing] = useState<AdminEvent | "new" | null>(null);
+  const [pending, setPending] = useState<{ id: string; action: "status" | "export" } | null>(null);
+  const [error, setError] = useState("");
+  const query = useQuery({ queryKey: [...listKey, filters], queryFn: () => adminEventsApi.list(filters), retry: false });
+
+  function filter(patch: Partial<AdminEventListQuery>) {
+    setFilters((current) => ({ ...current, ...patch, page: 1 }));
+  }
+
+  async function refresh() {
+    await Promise.all([
+      client.invalidateQueries({ queryKey: listKey }),
+      client.invalidateQueries({ queryKey: ["event-registration-form"] }),
+    ]);
+  }
+
+  async function act(event: AdminEvent, action: "status" | "export") {
+    setError("");
+    setPending({ id: event.id, action });
+    try {
+      if (action === "status") {
+        await adminEventsApi.update(event.id, { registrationStatus: event.registrationStatus === "open" ? "closed" : "open" });
+        await refresh();
+      } else {
+        const blob = await adminEventsApi.exportRegistrations(event.id);
+        const url = URL.createObjectURL(blob);
+        try {
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = text.exportName;
+          document.body.append(link);
+          link.click();
+          link.remove();
+        } finally {
+          window.setTimeout(() => URL.revokeObjectURL(url), 0);
+        }
+      }
+    } catch {
+      setError(text.failure);
+    } finally {
+      setPending(null);
+    }
+  }
+
+  return (
+    <section className="admin-surface">
+      <header className="admin-heading"><h1>{text.events}</h1>
+        <button type="button" className="primary" onClick={() => setEditing("new")} disabled={Boolean(editing || pending)}>{text.addEvent}</button>
+      </header>
+      {editing && <EventEditor key={editing === "new" ? editing : editing.id} event={editing === "new" ? undefined : editing}
+        onCancel={() => setEditing(null)} onSaved={async () => { await refresh(); setEditing(null); }} />}
+      <div className="admin-filters">
+        <label>{text.search}<input type="search" value={filters.search ?? ""} onChange={(event) => filter({ search: event.target.value })} /></label>
+        <label>{text.registrationStatus}<select value={filters.registrationStatus ?? ""} onChange={(event) => {
+          const value = event.target.value;
+          filter({ registrationStatus: value === "open" || value === "closed" ? value : undefined });
+        }}><option value="">{text.allStates}</option><option value="open">{text.open}</option><option value="closed">{text.closed}</option></select></label>
+        <label>{text.sort}<select value={filters.sort ?? "titleAsc"} onChange={(event) => filter({ sort: event.target.value === "titleDesc" ? "titleDesc" : "titleAsc" })}>
+          <option value="titleAsc">{text.titleAsc}</option><option value="titleDesc">{text.titleDesc}</option>
+        </select></label>
+      </div>
+      {error && <p role="alert" className="error">{error}</p>}
+      {query.isPending && <p role="status">{text.loading}</p>}
+      {query.isError && <div><p role="alert">{text.failure}</p><button className="secondary" onClick={() => void query.refetch()}>{text.retry}</button></div>}
+      {query.data && <>
+        {!query.data.items.length ? <p>{text.empty}</p> : (
+          <div className="table-scroll"><table className="admin-table">
+            <thead><tr><th scope="col">{text.eventTitle}</th><th scope="col">{text.registrationStatus}</th><th scope="col">{text.actions}</th></tr></thead>
+            <tbody>{query.data.items.map((event) => <tr key={event.id}>
+              <th scope="row">{event.title}<Link href={`/e/${event.slug}`} className="table-link">{text.link}</Link></th>
+              <td>{text[event.registrationStatus]}</td>
+              <td><div className="admin-actions admin-event-actions">
+                <button className="secondary" type="button" disabled={Boolean(pending || editing)} onClick={() => setEditing(event)}>{text.edit}</button>
+                <Link href={`/admin/events/${event.id}/form`}>{text.editor}</Link>
+                <button className="secondary" type="button" disabled={Boolean(pending || editing)} onClick={() => void act(event, "status")}>
+                  {event.registrationStatus === "open" ? text.closeRegistration : text.openRegistration}
+                </button>
+                <button className="secondary" type="button" disabled={Boolean(pending || editing)} onClick={() => void act(event, "export")}>
+                  {pending?.id === event.id && pending.action === "export" ? text.exporting : text.export}
+                </button>
+              </div></td>
+            </tr>)}</tbody>
+          </table></div>
+        )}
+        <Pagination {...query.data} onChange={(page) => setFilters((current) => ({ ...current, page }))} />
+      </>}
+    </section>
+  );
+}
+
+function EventEditor({ event, onCancel, onSaved }: { event?: AdminEvent; onCancel(): void; onSaved(): Promise<void> }) {
+  const [title, setTitle] = useState(event?.title ?? "");
+  const [slug, setSlug] = useState(event?.slug ?? "");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+
+  async function save(submission: FormEvent<HTMLFormElement>) {
+    submission.preventDefault();
+    if (pending) return;
+    const parsed = createAdminEventSchema.safeParse({ title: title.trim(), slug: slug.trim() });
+    if (!parsed.success) { setError(text.checkEvent); return; }
+    setPending(true);
+    setError("");
+    try {
+      if (event) await adminEventsApi.update(event.id, parsed.data);
+      else await adminEventsApi.create(parsed.data);
+      await onSaved();
+    } catch (failure) {
+      setError(failure instanceof ApiError && failure.code === "SLUG_ALREADY_EXISTS" ? text.duplicateSlug : text.failure);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <form method="post" noValidate className="admin-editor" onSubmit={(event) => void save(event)}>
+      <h2>{event ? text.editEvent : text.addEvent}</h2>
+      <label>{text.eventTitle}<input required value={title} onChange={(event) => setTitle(event.target.value)} /></label>
+      <label>{text.slug}<input required value={slug} aria-describedby="event-slug-hint" onChange={(event) => setSlug(event.target.value)} />
+        <span className="support" id="event-slug-hint">{text.slugHint}</span></label>
+      {error && <p role="alert" className="error">{error}</p>}
+      <div className="admin-actions"><button className="primary" disabled={pending}>{pending ? text.saving : text.save}</button>
+        <button type="button" className="secondary" onClick={onCancel} disabled={pending}>{text.cancel}</button></div>
+    </form>
+  );
+}

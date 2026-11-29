@@ -1,0 +1,147 @@
+"use client";
+
+import Link from "next/link";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, type FormEvent } from "react";
+import { adminEventsApi } from "../../api/admin-events";
+import { ApiError } from "../../api/client";
+import { adminText as text } from "../../content/admin-events";
+import { saveAdminEventFormSchema } from "../../schemas/admin-events";
+import type { AdminEventForm } from "../../types/admin-events";
+import { moveField, nextField } from "./form-fields";
+
+type Field = AdminEventForm["fields"][number];
+
+export function EventFormEditor({ id }: { id: string }) {
+  const event = useQuery({ queryKey: ["admin", "event", id], queryFn: () => adminEventsApi.get(id), retry: false });
+  const form = useQuery({ queryKey: ["admin", "event-form", id], queryFn: () => adminEventsApi.getForm(id), retry: false, refetchOnWindowFocus: false });
+
+  return (
+    <section className="admin-surface">
+      <Link href="/admin/events">{text.backToEvents}</Link>
+      <h1>{text.form}</h1>
+      {event.data && <p>{event.data.title}</p>}
+      {(event.isPending || form.isPending) && <p role="status">{text.loading}</p>}
+      {(event.isError || form.isError) && <>
+        <p role="alert">{[event.error, form.error].some((error) => error instanceof ApiError && error.code === "EVENT_NOT_FOUND") ? text.notFound : text.failure}</p>
+        <button className="secondary" type="button" onClick={() => { void event.refetch(); void form.refetch(); }}>{text.retry}</button>
+      </>}
+      {event.data && form.data && <FormDraft id={id} initial={form.data} />}
+    </section>
+  );
+}
+
+function FormDraft({ id, initial }: { id: string; initial: AdminEventForm }) {
+  const client = useQueryClient();
+  const [draft, setDraft] = useState(initial);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [dragged, setDragged] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [feedback, setFeedback] = useState<"saved" | "conflict" | "invalid" | "error" | null>(null);
+
+  function updateFields(update: (fields: Field[]) => Field[]) {
+    setDraft((current) => ({ ...current, fields: update(current.fields) }));
+    if (feedback !== "conflict") setFeedback(null);
+  }
+
+  function updateField(key: string, change: Partial<Field>) {
+    updateFields((fields) => fields.map((item) => item.key === key ? { ...item, ...change } : item));
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const parsed = saveAdminEventFormSchema.safeParse({
+      ...draft,
+      fields: draft.fields.map((field) => ({ ...field, label: field.label.trim() })),
+    });
+    if (!parsed.success) { setFeedback("invalid"); return; }
+    setPending(true);
+    setFeedback(null);
+    try {
+      const saved = await adminEventsApi.saveForm(id, parsed.data);
+      setDraft(saved);
+      client.setQueryData(["admin", "event-form", id], saved);
+      await client.invalidateQueries({ queryKey: ["event-registration-form"] });
+      setFeedback("saved");
+    } catch (error) {
+      setFeedback(error instanceof ApiError && error.code === "FORM_VERSION_CONFLICT" ? "conflict" : "error");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function loadLatest() {
+    setPending(true);
+    try {
+      const current = await adminEventsApi.getForm(id);
+      setDraft(current);
+      client.setQueryData(["admin", "event-form", id], current);
+      setFeedback(null);
+    } catch {
+      setFeedback("error");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <form className="admin-editor" method="post" noValidate onSubmit={(event) => void save(event)}>
+      <fieldset disabled={pending} className="admin-fieldset">
+        {!draft.fields.length && <p>{text.noFields}</p>}
+        {draft.fields.map((field, index) => (
+          <div className="admin-field-row" key={field.key}
+            onDragOver={(event) => { if (dragged) event.preventDefault(); }}
+            onDrop={(event) => {
+              if (!dragged || pending) return;
+              event.preventDefault();
+              updateFields((fields) => moveField(fields, fields.findIndex(({ key }) => key === dragged), index));
+              setDragged(null);
+            }}>
+            <label>{text.fieldLabel}<input required value={field.label} aria-invalid={feedback === "invalid" && !field.label.trim()}
+              onChange={(event) => updateField(field.key, { label: event.target.value })} /></label>
+            <label>{text.fieldType}<select value={field.type}
+              onChange={(event) => updateField(field.key, { type: event.target.value as Field["type"] })}>
+              {Object.entries(text.fieldTypes).map(([type, label]) => <option key={type} value={type}>{label}</option>)}
+            </select></label>
+            <label className="admin-check"><input type="checkbox" checked={field.required}
+              onChange={(event) => updateField(field.key, { required: event.target.checked })} />{text.required}</label>
+            <div className="admin-actions">
+              <span className="admin-drag" draggable={!pending} onDragStart={(event) => {
+                event.dataTransfer.effectAllowed = "move";
+                event.dataTransfer.setData("text/plain", field.key);
+                setDragged(field.key);
+              }} onDragEnd={() => setDragged(null)}>{text.drag}</span>
+              <button type="button" className="secondary" disabled={index === 0}
+                onClick={() => updateFields((fields) => moveField(fields, index, index - 1))}>{text.up}</button>
+              <button type="button" className="secondary" disabled={index === draft.fields.length - 1}
+                onClick={() => updateFields((fields) => moveField(fields, index, index + 1))}>{text.down}</button>
+              <button type="button" className="secondary" onClick={() => setRemoving(field.key)}>{text.remove}</button>
+            </div>
+            {removing === field.key && <div className="admin-confirm">
+              <p>{text.deleteField(field.label || text.unnamed)}</p>
+              <div className="admin-actions">
+                <button type="button" className="secondary" onClick={() => {
+                  updateFields((fields) => fields.filter(({ key }) => key !== field.key));
+                  setRemoving(null);
+                }}>{text.remove}</button>
+                <button type="button" className="secondary" onClick={() => setRemoving(null)}>{text.cancel}</button>
+              </div>
+            </div>}
+          </div>
+        ))}
+        <div className="admin-actions">
+          <button className="primary" disabled={feedback === "conflict"}>{pending ? text.saving : text.save}</button>
+          <button className="secondary" type="button" onClick={() => updateFields((fields) => [...fields, nextField()])}>{text.addField}</button>
+        </div>
+      </fieldset>
+      {feedback === "saved" && <p role="status">{text.saved}</p>}
+      {feedback === "invalid" && <p role="alert" className="error">{text.formInvalid}</p>}
+      {feedback === "error" && <p role="alert" className="error">{text.failure}</p>}
+      {feedback === "conflict" && <>
+        <p role="alert" className="error">{text.conflict}</p>
+        <button className="secondary" type="button" disabled={pending} onClick={() => void loadLatest()}>{text.loadLatest}</button>
+      </>}
+    </form>
+  );
+}

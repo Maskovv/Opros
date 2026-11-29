@@ -1,5 +1,6 @@
-import { ProtectedPage } from "../../../components/auth/protected-page";
-import { authText } from "../../../content/auth";
+import { EventList } from "../../../components/admin/event-list";
+
+export const instant = false;
 export default function EventsPage() {
-  return <ProtectedPage area="admin" heading={authText.events} status={authText.eventsStatus} />;
+  return <EventList />;
 }
