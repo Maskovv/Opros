@@ -178,7 +178,8 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px
 }
 .admin-field-row button { justify-self: start; }
 .admin-drag { padding: 8px; cursor: grab; color: var(--muted); }
-.admin-filters { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr)); }
+.admin-filters { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr)); align-items: end; }
+.admin-filters :is(input, select) { height: 44px; }
 .table-scroll { overflow-x: auto; }
 .admin-table { width: 100%; text-align: left; font-size: .875rem; }
 .admin-table th, .admin-table td { border-bottom: 1px solid var(--rule); padding: 8px; vertical-align: top; }
@@ -186,6 +187,7 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px
 .table-link { display: block; padding-top: 8px; font-weight: 400; }
 .admin-actions a { display: inline-flex; min-height: 44px; align-items: center; }
 .admin-actions .secondary, .admin-table .secondary { min-height: 44px; }
+.admin-event-actions { flex-wrap: nowrap; white-space: nowrap; }
 .admin-confirm, .source-fragment { display: grid; gap: 8px; border-left: 2px solid var(--accent); padding-left: 12px; }
 .source-fragment { white-space: pre-wrap; }
 .secondary {
@@ -204,6 +206,15 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px
   select,
   select::picker(select) {
     appearance: base-select;
+  }
+  .theme-control select,
+  .admin-editor select,
+  .admin-filters select {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    white-space: nowrap;
   }
   select::picker(select) {
     margin-block: 4px;
