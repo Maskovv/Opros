@@ -61,6 +61,7 @@ h1 {
 .form { display: grid; gap: 16px; }
 .field, .legal-notice { display: grid; gap: 8px; }
 .field label { font-weight: 600; }
+.field label, .panel p { overflow-wrap: anywhere; }
 .field input {
   width: 100%;
   min-height: 44px;
