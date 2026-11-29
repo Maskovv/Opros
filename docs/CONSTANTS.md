@@ -42,7 +42,7 @@
 |---|---|
 | Список и создание мероприятий | `/api/admin/events` |
 | Просмотр и изменение мероприятия | `/api/admin/events/{id}` |
-| Чтение и сохранение регистрационной формы | `/api/admin/events/{id}/form` |
+| Чтение, сохранение и удаление регистрационной формы | `/api/admin/events/{id}/form` |
 | Скачивание регистраций | `/api/admin/events/{id}/registrations/export` |
 | Список и создание вопросов | `/api/admin/questions` |
 | Изменение вопроса | `/api/admin/questions/{id}` |
