@@ -1,5 +1,5 @@
 import { headers } from "next/headers";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { useAuthMocks } from "../../config/auth";
 import { common } from "../../content/common";
 import { ProtectedContent, SessionFailure } from "./protected-content";
@@ -12,19 +12,25 @@ type ProtectedPageProps = {
 
 export function ProtectedPage(props: ProtectedPageProps) {
   return (
+    <ProtectedGate area={props.area}>
+      <ProtectedPlaceholder heading={props.heading} status={props.status} />
+    </ProtectedGate>
+  );
+}
+
+export function ProtectedGate({ area, children }: { area: ProtectedArea; children: ReactNode }) {
+  return (
     <Suspense fallback={<section className="panel" role="status">{common.loading}</section>}>
-      <CheckedPage {...props} />
+      <CheckedPage area={area}>{children}</CheckedPage>
     </Suspense>
   );
 }
 
-async function CheckedPage({ area, heading, status }: ProtectedPageProps) {
+async function CheckedPage({ area, children }: { area: ProtectedArea; children: ReactNode }) {
   if (!useAuthMocks && (await headers()).get(authDecisionHeader) !== "allow") {
     return <SessionFailure />;
   }
   return (
-    <ProtectedContent area={area}>
-      <ProtectedPlaceholder heading={heading} status={status} />
-    </ProtectedContent>
+    <ProtectedContent area={area}>{children}</ProtectedContent>
   );
 }

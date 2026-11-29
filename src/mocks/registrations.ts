@@ -3,35 +3,32 @@ import type { RegistrationsApi } from "../api/registrations";
 import { validateRegistration } from "../components/registration/validate-registration";
 import { MOCK_CONSENT_VERSION } from "../config/auth";
 import { eventRegistrationRequestSchema, eventRegistrationResponseSchema, registrationFormSchema } from "../schemas/registration";
+import { demoEventSlugs, eventStore, type EventStore } from "./event-store";
 
-export const demoEventSlugs = { open: "city-workshop", closed: "closed-workshop" } as const;
+export { demoEventSlugs };
 
-const demoForm = {
-  title: "Встреча «Городские мастерские»",
-  fields: [
-    { key: "name", label: "Имя", type: "text", required: true },
-    { key: "email", label: "Электронная почта", type: "email", required: true },
-    { key: "phone", label: "Телефон", type: "tel", required: false },
-  ],
-};
-
-export function createMockRegistrations(delay = 250): RegistrationsApi {
-  async function formFor(slug: string) {
+export function createMockRegistrations(delay = 250, store: EventStore = eventStore): RegistrationsApi {
+  async function entryFor(slug: string) {
     await new Promise<void>((resolve) => setTimeout(resolve, delay));
-    if (slug === demoEventSlugs.closed) throw new ApiError("REGISTRATION_CLOSED", 409);
-    if (slug !== demoEventSlugs.open) throw new ApiError("EVENT_NOT_FOUND", 404);
-    return registrationFormSchema.parse(demoForm);
+    const entry = store.bySlug(slug);
+    if (!entry) throw new ApiError("EVENT_NOT_FOUND", 404);
+    if (entry.event.registrationStatus === "closed") throw new ApiError("REGISTRATION_CLOSED", 409);
+    return entry;
   }
 
   return {
-    getForm: formFor,
+    async getForm(slug) {
+      const { event, form } = await entryFor(slug);
+      return registrationFormSchema.parse({ title: event.title, fields: form.fields });
+    },
     async register(slug, input) {
-      const form = await formFor(slug);
+      const entry = await entryFor(slug);
       const body = eventRegistrationRequestSchema.safeParse(input);
       if (!body.success) throw new ApiError("VALIDATION_ERROR", 400);
       if (body.data.consentVersion !== MOCK_CONSENT_VERSION) throw new ApiError("CONSENT_VERSION_INVALID", 400);
-      const result = validateRegistration(form.fields, body.data.values);
+      const result = validateRegistration(entry.form.fields, body.data.values);
       if (!result.success) throw new ApiError("VALIDATION_ERROR", 400, Object.keys(result.errors));
+      entry.registrations.push(result.values);
       return eventRegistrationResponseSchema.parse({ registered: true });
     },
   };
