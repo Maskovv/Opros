@@ -1,0 +1,136 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
+import { useRef, useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
+import { ApiError } from "../../api/client";
+import { registrationsApi } from "../../api/registrations";
+import { MOCK_CONSENT_VERSION, useAuthMocks } from "../../config/auth";
+import { legal } from "../../content/legal";
+import { registrationText as text } from "../../content/registration";
+import type { RegistrationForm } from "../../types/registration";
+import { submitEventRegistration } from "./validate-registration";
+
+type FormValues = { fields: string[]; consent: boolean };
+
+function unavailableMessage(error: unknown) {
+  if (!(error instanceof ApiError)) return;
+  if (error.code === "EVENT_NOT_FOUND") return text.notFound;
+  if (error.code === "REGISTRATION_CLOSED") return text.closed;
+}
+
+export function EventRegistration({ slug }: { slug: string }) {
+  const query = useQuery({
+    queryKey: ["event-registration-form", slug],
+    queryFn: () => registrationsApi.getForm(slug),
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+
+  if (query.isPending) return <section className="panel" role="status">{text.loading}</section>;
+  if (query.isError) {
+    const unavailable = unavailableMessage(query.error);
+    return (
+      <section className="panel">
+        <h1>{text.heading}</h1>
+        <p role="alert">{unavailable ?? text.loadFailed}</p>
+        {!unavailable && <button type="button" className="primary" onClick={() => void query.refetch()}>{text.retry}</button>}
+      </section>
+    );
+  }
+  return <RegistrationFields slug={slug} form={query.data} />;
+}
+
+function RegistrationFields({ slug, form }: { slug: string; form: RegistrationForm }) {
+  const version = useAuthMocks ? MOCK_CONSENT_VERSION : legal.approvedVersion;
+  const available = Boolean(version.trim());
+  const inFlight = useRef(false);
+  const [registered, setRegistered] = useState(false);
+  const { control, register, handleSubmit, setError, clearErrors, reset, formState } = useForm<FormValues>({
+    defaultValues: { fields: form.fields.map(() => ""), consent: false },
+  });
+  const consent = useWatch({ control, name: "consent" });
+  const { errors, isSubmitting } = formState;
+
+  function markFields(messages: ReadonlyMap<string, string>) {
+    let first = true;
+    form.fields.forEach(({ key }, index) => {
+      const message = messages.get(key);
+      if (!message) return;
+      setError(`fields.${index}`, { message }, { shouldFocus: first });
+      first = false;
+    });
+    return !first;
+  }
+
+  async function submit(input: FormValues) {
+    if (!available || input.consent !== true || inFlight.current) return;
+    inFlight.current = true;
+    clearErrors();
+    try {
+      const entries = form.fields.map(({ key }, index) => [key, input.fields[index] ?? ""]);
+      const result = await submitEventRegistration(
+        form.fields, Object.fromEntries(entries), input.consent, version,
+        (payload) => registrationsApi.register(slug, payload),
+      );
+      if (result.success) {
+        reset();
+        setRegistered(true);
+        return;
+      }
+      const messages = new Map(Object.entries(result.errors).map(([key, code]) => [key, text.fieldErrors[code]]));
+      if (!markFields(messages)) setError("root", { message: text.failure });
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "VALIDATION_ERROR"
+        && markFields(new Map(error.fields.map((key) => [key, text.invalid])))) return;
+      const message = error instanceof ApiError && error.code === "CONSENT_VERSION_INVALID"
+        ? text.consentVersion : unavailableMessage(error) ?? text.failure;
+      setError("root", { message });
+    } finally {
+      inFlight.current = false;
+    }
+  }
+
+  if (registered) {
+    return <section className="panel" role="status"><h1>{text.success}</h1><p>{form.title}</p></section>;
+  }
+
+  return (
+    <section className="panel">
+      <h1>{text.heading}</h1>
+      <p>{form.title}</p>
+      <form method="post" noValidate className="form" onSubmit={(event) => { void handleSubmit(submit)(event); }}>
+        {form.fields.map(({ key, label, type, required }, index) => {
+          const id = `event-field-${index}`;
+          const error = errors.fields?.[index];
+          return (
+            <div className="field" key={key}>
+              <label htmlFor={id}>{label}{!required && <span className="support"> ({text.optional})</span>}</label>
+              <input id={id} type={type} required={required} aria-invalid={Boolean(error)}
+                aria-describedby={error ? `${id}-error` : undefined} {...register(`fields.${index}`)} />
+              {error && <p id={`${id}-error`} className="error" role="alert">{error.message}</p>}
+            </div>
+          );
+        })}
+        <div className="legal-notice">
+          <label className="consent">
+            <input type="checkbox" {...register("consent")} />
+            <span>{legal.checkbox}</span>
+          </label>
+          <p className="support">{legal.undertaking}</p>
+          <nav className="legal-links">
+            <Link href="/privacy">{legal.privacyTitle}</Link>
+            <Link href="/consent">{legal.consentTitle}</Link>
+          </nav>
+        </div>
+        {!available && <p className="support">{text.unavailable}</p>}
+        {errors.root && <p className="error" role="alert">{errors.root.message}</p>}
+        <button type="submit" className="primary" disabled={!available || !consent || isSubmitting}>
+          {isSubmitting ? text.pending : text.submit}
+        </button>
+      </form>
+    </section>
+  );
+}
