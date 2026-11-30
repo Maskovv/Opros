@@ -249,3 +249,34 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+.test-builder-fields { border: 0; padding: 0; }
+.test-builder-fields > label:not(.admin-check) { display: grid; gap: 4px; max-width: 480px; }
+.test-builder-block, .test-question-picker { display: grid; gap: 12px; min-width: 0; }
+.test-builder-block { padding-block: 12px; border-block-start: 1px solid var(--rule); }
+.test-builder-block h3 { font-weight: 600; }
+.test-question-picker { background: var(--page); padding: 12px; border-radius: var(--radius-control); }
+.test-builder-list { display: grid; gap: 8px; min-width: 0; padding: 0; list-style: none; }
+.test-builder-question {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-block: 8px;
+  min-width: 0;
+  border-bottom: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+.test-builder-question > div:first-child { min-width: 0; }
+.test-builder-question .admin-actions { min-width: 0; }
+.test-builder-dialog {
+  width: min(calc(100% - 32px), 480px);
+  margin: auto;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--ink);
+}
+.test-builder-dialog .admin-actions { margin-top: 12px; }

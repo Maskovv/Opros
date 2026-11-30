@@ -1,0 +1,93 @@
+"use client";
+
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { ApiError } from "../../api/client";
+import { testBuilderApi } from "../../api/test-builder";
+import { MIN_TEST_DURATION_MINUTES } from "../../config/limits";
+import { adminText as common } from "../../content/admin-events";
+import { testBuilderText as text } from "../../content/test-builder";
+import type { TestBuilderApi, TestDraft } from "../../types/test-builder";
+import { TestBuilderEditor } from "./test-builder-editor";
+
+const path = "/admin/tests";
+const listKey = ["admin", "tests"] as const;
+const detailKey = (id: string) => ["admin", "test", id] as const;
+const emptyDraft: TestDraft = { title: "", durationMinutes: MIN_TEST_DURATION_MINUTES, showWordCloud: false, blocks: [] };
+
+function Unavailable() {
+  return <section className="admin-surface"><h1>{text.section}</h1><p>{text.unavailable}</p></section>;
+}
+
+export function TestBuilderList() {
+  return testBuilderApi ? <MockTestList api={testBuilderApi} /> : <Unavailable />;
+}
+
+function MockTestList({ api }: { api: TestBuilderApi }) {
+  const router = useRouter();
+  const client = useQueryClient();
+  const [creating, setCreating] = useState(false);
+  const tests = useQuery({ queryKey: listKey, queryFn: () => api.list(), retry: false });
+
+  async function create(draft: TestDraft) {
+    const saved = await api.create(draft);
+    client.setQueryData(detailKey(saved.id), saved);
+    void client.invalidateQueries({ queryKey: listKey });
+    setCreating(false);
+    router.replace(`${path}/${saved.id}`);
+    return saved;
+  }
+
+  return <section className="admin-surface">
+    <header className="admin-heading">
+      <h1>{creating ? text.create : text.section}</h1>
+      {creating ? <button type="button" className="secondary" onClick={() => setCreating(false)}>{text.back}</button>
+        : <button type="button" className="primary" onClick={() => setCreating(true)}>{text.create}</button>}
+    </header>
+    {creating ? <TestBuilderEditor initial={emptyDraft} save={create} /> : <>
+      {tests.isPending && <p role="status">{common.loading}</p>}
+      {tests.isError && <div className="admin-actions">
+        <p className="error" role="alert">{common.failure}</p>
+        <button type="button" className="secondary" onClick={() => void tests.refetch()}>{common.retry}</button>
+      </div>}
+      {tests.data && (tests.data.length ? <ul className="test-builder-list">
+        {tests.data.map((test) => <li className="test-builder-question" key={test.id}>
+          <Link href={`${path}/${test.id}`}>{test.title}</Link>
+          <span className="support">{text.minutes(test.durationMinutes)}</span>
+        </li>)}
+      </ul> : <p>{text.empty}</p>)}
+    </>}
+  </section>;
+}
+
+export function TestBuilderDetails({ id }: { id: string }) {
+  return testBuilderApi ? <MockTestDetails id={id} api={testBuilderApi} /> : <Unavailable />;
+}
+
+function MockTestDetails({ id, api }: { id: string; api: TestBuilderApi }) {
+  const client = useQueryClient();
+  const test = useQuery({ queryKey: detailKey(id), queryFn: () => api.get(id), retry: false, refetchOnWindowFocus: false });
+  const missing = test.error instanceof ApiError && test.error.status === 404;
+  const saved = test.data;
+
+  async function update(draft: TestDraft) {
+    const updated = await api.update(id, draft);
+    client.setQueryData(detailKey(id), updated);
+    void client.invalidateQueries({ queryKey: listKey });
+    return updated;
+  }
+
+  return <section className="admin-surface">
+    <header className="admin-heading"><h1>{text.edit}</h1><Link className="secondary" href={path}>{text.back}</Link></header>
+    {test.isPending && <p role="status">{common.loading}</p>}
+    {test.isError && <div className="admin-actions">
+      <p className="error" role="alert">{missing ? text.notFound : common.failure}</p>
+      {!missing && <button type="button" className="secondary" onClick={() => void test.refetch()}>{common.retry}</button>}
+    </div>}
+    {saved && <TestBuilderEditor initial={{
+      title: saved.title, durationMinutes: saved.durationMinutes, showWordCloud: saved.showWordCloud, blocks: saved.blocks,
+    }} save={update} />}
+  </section>;
+}
