@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useParams, usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { ApiError } from "../../api/client";
 import { testBuilderApi } from "../../api/test-builder";
@@ -63,6 +63,11 @@ function MockTestList({ api }: { api: TestBuilderApi }) {
 }
 
 export function TestBuilderDetails({ id }: { id: string }) {
+  const pathname = usePathname();
+  const params = useParams<{ id?: string }>();
+  // Next can retain hidden routes. Unmount the draft when leaving this editor.
+  if (params.id !== id || !pathname.startsWith(`${path}/`) || pathname.slice(path.length + 1).includes("/")) return null;
+
   return testBuilderApi ? <MockTestDetails id={id} api={testBuilderApi} /> : <Unavailable />;
 }
 

@@ -25,6 +25,7 @@ export function TestQuestionPicker({ selected, atLimit, onSelect }: {
     <div className="test-question-picker">
       <div className="admin-filters">
         <label>{common.search}<input type="search" value={filters.search ?? ""}
+          onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault(); }}
           onChange={(event) => filter({ search: event.target.value })} /></label>
         <label>{questionText.type}<select value={filters.type ?? ""}
           onChange={(event) => filter({ type: (event.target.value || undefined) as QuestionListQuery["type"] })}>

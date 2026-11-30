@@ -18,6 +18,14 @@ async function openNewTest(page: Page) {
   await page.getByRole("button", { name: "Создать тест" }).click();
 }
 
+async function navigateWithinApp(page: Page, path: string) {
+  await page.evaluate((href) => {
+    const appWindow = window as Window & { next?: { router?: { push: (url: string) => void } } };
+    if (!appWindow.next?.router) throw new Error("Next.js client router is unavailable");
+    appWindow.next.router.push(href);
+  }, path);
+}
+
 async function addQuestions(page: Page, block: number, ...questions: string[]) {
   const section = page.getByRole("region", { name: `Блок ${block}`, exact: true });
   await section.getByRole("button", { name: "Выбрать из банка" }).click();
@@ -74,6 +82,7 @@ test("администратор собирает тест, сохраняет �
   await page.getByLabel("Название теста").fill("Обратная связь о практикуме");
   await page.getByRole("button", { name: "Сохранить", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Тест сохранён." })).toBeVisible();
+  await page.getByLabel("Название теста").fill("Несохранённое название");
   await page.getByRole("link", { name: "К тестам" }).click();
   await page.getByRole("link", { name: "Обратная связь о практикуме" }).click();
   await expect(page.getByLabel("Название теста")).toHaveValue("Обратная связь о практикуме");
@@ -82,6 +91,8 @@ test("администратор собирает тест, сохраняет �
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await expect(second.getByRole("button", { name: `${topics} — выше`, exact: true })).toBeVisible();
   }
+  await navigateWithinApp(page, "/admin/tests/%66oo");
+  await expect(page.getByText("Тест не найден. Вернитесь к списку тестов.")).toBeVisible();
   expect(requests.filter((url) => url.startsWith("http") && new URL(url).origin !== baseURL)).toEqual([]);
   expect(requests.filter((url) => new URL(url).pathname.startsWith("/api/admin/tests"))).toEqual([]);
 });
@@ -110,6 +121,10 @@ test("пустой поиск и ошибка сохранения оставл�
   await block.getByRole("searchbox", { name: "Поиск" }).clear();
   await block.getByRole("combobox", { name: "Тип вопроса" }).selectOption("rating");
   await block.getByRole("button", { name: `Добавить вопрос «${schedule}»`, exact: true }).click();
+  const search = block.getByRole("searchbox", { name: "Поиск" });
+  await search.press("Enter");
+  await expect(block.getByRole("button", { name: "Закрыть выбор вопросов" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Не удалось сохранить тест." })).toHaveCount(0);
   await block.getByRole("button", { name: "Закрыть выбор вопросов" }).click();
 
   const save = page.getByRole("button", { name: "Сохранить", exact: true });
@@ -123,9 +138,12 @@ test("пустой поиск и ошибка сохранения оставл�
   await expect(block.locator("ol > li").first()).toContainText(schedule);
 });
 
-test("прямой вход в конструктор без сессии администратора закрыт", async ({ page }) => {
-  await login(page, "user");
+test("конструктор закрыт для анонимного посетителя и обычного пользователя", async ({ page }) => {
   await page.goto("/admin/tests");
   await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("button", { name: "Создать тест" })).toHaveCount(0);
+  await login(page, "user");
+  await Promise.all([page.waitForURL("**/admin/tests"), navigateWithinApp(page, "/admin/tests")]);
+  await expect(page).toHaveURL(/\/me$/);
   await expect(page.getByRole("button", { name: "Создать тест" })).toHaveCount(0);
 });
