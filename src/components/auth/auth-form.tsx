@@ -12,12 +12,12 @@ import { authText } from "../../content/auth";
 import { legal } from "../../content/legal";
 import { loginRequestSchema, registerRequestSchema } from "../../schemas/auth";
 import { submitRegistration } from "./register-submission";
-import { roleHome } from "./route-access";
+import { authenticatedHome, authPagePath } from "./route-access";
 import { replaceSession } from "./session";
 
 type Fields = { email: string; password: string; consent: boolean };
 
-export function AuthForm({ mode }: { mode: "login" | "register" }) {
+export function AuthForm({ mode, next }: { mode: "login" | "register"; next?: string }) {
   const registration = mode === "register";
   const consentVersion = useAuthMocks ? MOCK_CONSENT_VERSION : legal.approvedVersion;
   const available = !registration || Boolean(consentVersion.trim());
@@ -49,7 +49,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         ? await submitRegistration(fields, consentVersion, authApi.register)
         : await authApi.login(credentials);
       await replaceSession(client, session);
-      router.replace(roleHome(session.user.role));
+      router.replace(authenticatedHome(session.user.role, next));
     } catch (error) {
       const code = error instanceof ApiError ? error.code : undefined;
       if (code === "EMAIL_ALREADY_EXISTS") {
@@ -74,7 +74,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   return (
     <section className="panel">
       <h1>{registration ? authText.register : authText.login}</h1>
-      <form noValidate className="form" onSubmit={(event) => { void handleSubmit(submit)(event); }}>
+      <form method="post" noValidate className="form" onSubmit={(event) => { void handleSubmit(submit)(event); }}>
         <div className="field">
           <label htmlFor="email">{authText.email}</label>
           <input id="email" type="email" autoComplete="email" required aria-invalid={Boolean(errors.email)}
@@ -109,7 +109,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           {isSubmitting ? authText.pending : registration ? authText.signUp : authText.signIn}
         </button>
       </form>
-      <Link className="alternate" href={registration ? "/login" : "/register"}>
+      <Link className="alternate" href={authPagePath(registration ? "/login" : "/register", next)}>
         {registration ? authText.signIn : authText.signUp}
       </Link>
     </section>

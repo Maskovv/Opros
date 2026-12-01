@@ -13,14 +13,31 @@ import { getEmoji } from "../../lib/emoji";
 import { isValidTestAnswer, validateBlockAnswers } from "../../schemas/test-flow";
 import type { Question } from "../../types/questions";
 import type { PublicTest, TestAnswer, TestFlowApi, TestSubmission } from "../../types/test-flow";
+import { common } from "../../content/common";
+import { SessionFailure } from "../auth/protected-content";
+import { authPagePath, testReturnPath } from "../auth/route-access";
+import { useSession } from "../auth/session";
 import { createAttemptSubmission, getRemainingSeconds } from "./attempt-state";
 
 export function TestRunner({ slug }: { slug: string }) {
   const pathname = usePathname();
   const params = useParams<{ slug?: string }>();
   if (!pathname.startsWith(`${PUBLIC_TEST_PATH}/`) || params.slug !== slug) return null;
-  return testFlowApi ? <TestLoader slug={slug} api={testFlowApi} />
+  return testFlowApi ? <TestAccess slug={slug} api={testFlowApi} />
     : <section className="panel"><h1>{text.title}</h1><p>{text.unavailable}</p></section>;
+}
+
+function TestAccess({ slug, api }: { slug: string; api: TestFlowApi }) {
+  const session = useSession(true);
+  const next = testReturnPath(`${PUBLIC_TEST_PATH}/${slug}`);
+  if (!next) return <section className="panel"><h1>{text.title}</h1><p>{text.unavailable}</p></section>;
+  if (session.isPending) return <section className="panel" role="status">{common.loading}</section>;
+  if (session.isError) return <SessionFailure retry={() => { void session.refetch(); }} />;
+  if (!session.data) return <section className="panel">
+    <h1>{text.title}</h1><p>{text.signInHint}</p>
+    <Link className="primary test-flow-sign-in" href={authPagePath("/login", next)}>{text.signIn}</Link>
+  </section>;
+  return <TestLoader key={session.data.user.id} slug={slug} api={api} />;
 }
 
 function TestLoader({ slug, api }: { slug: string; api: TestFlowApi }) {

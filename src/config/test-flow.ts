@@ -1,5 +1,6 @@
 export const DEMO_TEST_SLUG = "obratnaya-svyaz";
 export const PUBLIC_TEST_PATH = "/t";
+export const TEST_RETURN_PARAM = "next";
 export const RESPONDENT_SEARCH_PATH = "/admin/respondents";
 export const TEST_RECEIPT_PATH = "/thanks";
 export const RESPONDENT_CODE_PREFIX = "R-";
