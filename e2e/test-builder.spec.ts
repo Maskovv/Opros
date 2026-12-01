@@ -70,6 +70,16 @@ test("администратор собирает тест, сохраняет �
   await page.getByLabel("Показать облако слов в конце теста").check();
   await page.getByRole("button", { name: "Сохранить", exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/tests\/[a-f0-9-]+$/);
+  const savedUrl = page.url();
+  const id = new URL(savedUrl).pathname.split("/").at(-1);
+  await page.getByText("QR для участников", { exact: true }).click();
+  await expect(page.getByRole("img", { name: "QR-ссылка на тест" })).toBeVisible();
+  const openSavedTest = page.getByRole("link", { name: "Открыть тест", exact: true });
+  await expect(openSavedTest).toHaveAttribute("href", `/t/${id}`);
+  await openSavedTest.click();
+  await expect(page.getByRole("heading", { name: "Обратная связь после занятия" })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(savedUrl);
   await page.getByRole("link", { name: "К тестам" }).click();
   await page.getByRole("link", { name: "Обратная связь после занятия" }).click();
   await expect(page.getByLabel("Название теста")).toHaveValue("Обратная связь после занятия");
