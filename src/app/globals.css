@@ -129,7 +129,7 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px
 }
 .test-flow-question textarea[aria-invalid="true"] { border-color: var(--error); }
 .test-flow-scale button { min-width: 44px; }
-.test-flow-scale button[aria-pressed="true"] {
+.test-flow-scale button.secondary[aria-pressed="true"] {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--on-accent);

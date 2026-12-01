@@ -100,6 +100,12 @@ test("QR открывает демо в новом браузере, ответ�
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       expect((await score.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      await score.hover();
+      const selected = await score.evaluate((button) => {
+        const style = getComputedStyle(button);
+        return { foreground: style.color, background: style.backgroundColor };
+      });
+      expect(selected.foreground).not.toBe(selected.background);
     }
   }
 
