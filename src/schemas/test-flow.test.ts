@@ -1,0 +1,35 @@
+import { expect, test } from "vitest";
+import { testSubmissionSchema, validateBlockAnswers } from "./test-flow";
+import type { PublicTest, TestAnswer } from "../types/test-flow";
+
+const rating = { id: "d833a997-72ef-48da-b912-d8f268a48052", type: "rating", text: "Оценка", scale: 5 } as const;
+const testData: PublicTest = {
+  slug: "demo", title: "Демо", durationMinutes: 5,
+  blocks: [{ id: "first", questions: [rating] }, { id: "second", questions: [rating] }],
+};
+const ratingAnswer: TestAnswer = { blockId: "first", questionId: rating.id, type: "rating", value: 5 };
+
+test("keepsAnswersSeparateAcrossBlocks", () => {
+  expect(validateBlockAnswers(testData, "first", [ratingAnswer])).toEqual([]);
+  expect(validateBlockAnswers(testData, "second", [ratingAnswer])).toEqual([rating.id]);
+  for (const value of [0, 5.5, 6]) {
+    expect(validateBlockAnswers(testData, "first", [{ ...ratingAnswer, value }])).toEqual([rating.id]);
+  }
+});
+
+test("rejectsInvalidConsentAndAnswers", () => {
+  const input = { slug: "demo", attemptId: "attempt", consent: true, consentVersion: "mock-v1", reason: "manual", answers: [] };
+  expect(testSubmissionSchema.safeParse(input).success).toBe(true);
+  expect(testSubmissionSchema.safeParse({ ...input, consent: false }).success).toBe(false);
+  expect(testSubmissionSchema.safeParse({ ...input, consentVersion: " " }).success).toBe(false);
+  expect(testSubmissionSchema.safeParse({ ...input, answers: [ratingAnswer, ratingAnswer] }).success).toBe(false);
+  const key = { blockId: "first", questionId: rating.id };
+  for (const answer of [
+    { ...key, type: "open", value: "  " },
+    { ...key, type: "yes_no", value: "other", other: " " },
+    { ...key, type: "yes_no", value: "yes", other: "лишнее" },
+  ]) expect(testSubmissionSchema.safeParse({ ...input, answers: [answer] }).success).toBe(false);
+  expect(testSubmissionSchema.safeParse({
+    ...input, answers: [{ ...key, type: "yes_no", value: "no" }],
+  }).success).toBe(true);
+});
