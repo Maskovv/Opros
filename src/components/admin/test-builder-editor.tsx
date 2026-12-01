@@ -1,6 +1,8 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent } from "react";
+import { questionsApi } from "../../api/questions";
 import {
   MAX_QUESTIONS_PER_BLOCK, MAX_TEST_BLOCKS, MAX_TEST_DURATION_MINUTES, MIN_TEST_DURATION_MINUTES,
 } from "../../config/limits";
@@ -8,13 +10,26 @@ import { adminText as common } from "../../content/admin-events";
 import { questionText } from "../../content/questions";
 import { testBuilderText as text } from "../../content/test-builder";
 import { testDraftSchema, testDurationSchema, testTitleSchema } from "../../schemas/test-builder";
-import type { Question } from "../../types/questions";
+import type { Question, QuestionDraft } from "../../types/questions";
 import type { SavedTest, TestBlock, TestDraft } from "../../types/test-builder";
 import { AdminIcon } from "./admin-icon";
-import { moveBlock, moveQuestion } from "./test-builder-state";
+import { questionListKey } from "./question-bank";
+import { newQuestionDraft, QuestionEditor } from "./question-editor";
+import { createQuestionForBlock, moveBlock, moveQuestion } from "./test-builder-state";
 import { TestQuestionPicker } from "./test-question-picker";
 
 type DragItem = { kind: "block"; id: string } | { kind: "question"; blockId: string; id: string };
+type QuestionAddition =
+  | { kind: "bank"; blockId: string }
+  | { kind: "new"; blockId: string; question: QuestionDraft; error?: string };
+
+function questionSummary(question: Question) {
+  const parts = [questionText.types[question.type]];
+  if (question.type === "rating") parts.push(text.scalePoints(question.scale));
+  if (question.type === "yes_no" && question.allowExplanation) parts.push(text.explanation);
+  if (question.type === "yes_no" && question.allowOther) parts.push(text.otherOption);
+  return parts.join(" · ");
+}
 
 function ReorderButtons({ name, index, count, onMove }: {
   name: string; index: number; count: number; onMove(from: number, to: number): void;
@@ -34,23 +49,38 @@ function ReorderButtons({ name, index, count, onMove }: {
 export function TestBuilderEditor({ initial, save }: {
   initial: TestDraft; save(draft: TestDraft): Promise<SavedTest>;
 }) {
+  const client = useQueryClient();
   const [draft, setDraft] = useState(initial);
-  const [picker, setPicker] = useState<string | null>(null);
+  const [addition, setAddition] = useState<QuestionAddition | null>(null);
+  const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<"invalid" | "saved" | "error" | null>(null);
   const dragged = useRef<DragItem | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const addInFlight = useRef(false);
+  const questionTrigger = useRef<HTMLButtonElement>(null);
+  const questionPanel = useRef<HTMLElement>(null);
+  const questionSubmit = useRef<HTMLButtonElement>(null);
+  const focusAfterUpdate = useRef<(() => void) | null>(null);
   const prefix = useId();
   const titleError = feedback === "invalid" && !testTitleSchema.safeParse(draft.title).success;
   const durationError = feedback === "invalid" && !testDurationSchema.safeParse(draft.durationMinutes).success;
   const blocksError = feedback === "invalid" && (!draft.blocks.length || draft.blocks.some(({ questions }) => !questions.length));
   const blockAtLimit = draft.blocks.length >= MAX_TEST_BLOCKS;
+  const busy = pending || adding;
 
   useEffect(() => {
     const element = dialog.current;
     if (removing && element && !element.open) element.showModal();
   }, [removing]);
+
+  useEffect(() => {
+    if (busy || !focusAfterUpdate.current) return;
+    const focus = focusAfterUpdate.current;
+    focusAfterUpdate.current = null;
+    focus();
+  });
 
   function change(update: (current: TestDraft) => TestDraft) {
     setDraft(update);
@@ -68,9 +98,44 @@ export function TestBuilderEditor({ initial, save }: {
       ? [...questions, question] : questions);
   }
 
+  function closeNewQuestion(blockId: string) {
+    focusAfterUpdate.current = () => {
+      const trigger = questionTrigger.current;
+      if (trigger?.isConnected && !trigger.disabled) trigger.focus();
+      else document.getElementById(`${prefix}-${blockId}`)?.focus();
+    };
+    setAddition(null);
+  }
+
+  async function submitQuestion() {
+    if (addition?.kind !== "new" || pending || addInFlight.current) return;
+    const current = addition;
+    addInFlight.current = true;
+    setAdding(true);
+    setAddition({ ...current, error: undefined });
+
+    try {
+      const result = await createQuestionForBlock(draft, current.blockId, current.question, questionsApi.create);
+      if (result.status === "created") {
+        addQuestion(current.blockId, result.question);
+        closeNewQuestion(current.blockId);
+        void client.invalidateQueries({ queryKey: questionListKey });
+      } else {
+        focusAfterUpdate.current = () => questionPanel.current?.querySelector("textarea")?.focus();
+        setAddition({ ...current, error: result.status === "invalid" ? questionText.invalid : text.questionLimit });
+      }
+    } catch {
+      focusAfterUpdate.current = () => questionSubmit.current?.focus();
+      setAddition({ ...current, error: text.questionSaveFailed });
+    } finally {
+      addInFlight.current = false;
+      setAdding(false);
+    }
+  }
+
   function removeBlock(id: string) {
     change((current) => ({ ...current, blocks: current.blocks.filter((block) => block.id !== id) }));
-    setPicker((current) => current === id ? null : current);
+    setAddition((current) => current?.blockId === id ? null : current);
   }
 
   function requestRemoval(block: TestBlock) {
@@ -79,6 +144,10 @@ export function TestBuilderEditor({ initial, save }: {
   }
 
   function startDrag(event: DragEvent, item: DragItem) {
+    if (busy || addInFlight.current) {
+      event.preventDefault();
+      return;
+    }
     event.stopPropagation();
     event.dataTransfer.effectAllowed = "move";
     // The drag stays within this editor and carries no question text.
@@ -111,7 +180,7 @@ export function TestBuilderEditor({ initial, save }: {
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (busy || addInFlight.current) return;
     const result = testDraftSchema.safeParse(draft);
     if (!result.success) { setFeedback("invalid"); return; }
     setPending(true);
@@ -129,7 +198,7 @@ export function TestBuilderEditor({ initial, save }: {
 
   return (
     <form className="admin-editor test-builder-editor" method="post" noValidate onSubmit={(event) => void handleSave(event)}>
-      <fieldset disabled={pending} className="admin-fieldset test-builder-fields">
+      <fieldset disabled={busy} className="admin-fieldset test-builder-fields">
         <label>{text.title}<input required value={draft.title} aria-invalid={titleError}
           aria-describedby={titleError ? `${prefix}-title-error` : undefined}
           onChange={(event) => change((current) => ({ ...current, title: event.target.value }))} /></label>
@@ -148,15 +217,17 @@ export function TestBuilderEditor({ initial, save }: {
         {draft.blocks.map((block, index) => {
           const blockName = text.block(index + 1);
           const questionAtLimit = block.questions.length >= MAX_QUESTIONS_PER_BLOCK;
+          const activeAddition = addition?.blockId === block.id ? addition : null;
+          const picking = activeAddition?.kind === "bank";
           return (
             <section className="test-builder-block" key={block.id} aria-labelledby={`${prefix}-${block.id}`}
               onDragOver={(event) => { if (dragged.current?.kind === "block") event.preventDefault(); }}
               onDrop={(event) => dropBlock(event, block.id)}>
               <header className="admin-heading test-block-heading">
-                <div><h3 id={`${prefix}-${block.id}`}>{blockName}</h3>
+                <div><h3 id={`${prefix}-${block.id}`} tabIndex={-1}>{blockName}</h3>
                   <p className="support">{text.count(block.questions.length, MAX_QUESTIONS_PER_BLOCK)}</p></div>
                 <div className="admin-actions">
-                  <span className="admin-drag admin-icon-button" draggable={!pending} title={text.drag}
+                  <span className="admin-drag admin-icon-button" draggable={!busy} title={text.drag}
                     onDragStart={(event) => startDrag(event, { kind: "block", id: block.id })}
                     onDragEnd={() => { dragged.current = null; }}><AdminIcon name="grip" /></span>
                   <ReorderButtons name={blockName} index={index} count={draft.blocks.length}
@@ -170,9 +241,9 @@ export function TestBuilderEditor({ initial, save }: {
                   <li className="test-builder-question" key={question.id} onDragOver={(event) => {
                     if (dragged.current?.kind === "question" && dragged.current.blockId === block.id) event.preventDefault();
                   }} onDrop={(event) => dropQuestion(event, block, question.id)}>
-                    <div><p>{question.text}</p><p className="support">{questionText.types[question.type]}</p></div>
+                    <div><p>{question.text}</p><p className="support">{questionSummary(question)}</p></div>
                     <div className="admin-actions">
-                      <span className="admin-drag admin-icon-button" draggable={!pending} title={text.drag}
+                      <span className="admin-drag admin-icon-button" draggable={!busy} title={text.drag}
                         onDragEnd={() => { dragged.current = null; }}
                         onDragStart={(event) => startDrag(event, { kind: "question", blockId: block.id, id: question.id })}>
                         <AdminIcon name="grip" />
@@ -189,15 +260,42 @@ export function TestBuilderEditor({ initial, save }: {
                 ))}
               </ol> : <p className={blocksError ? "error" : "support"}>{text.noQuestions}</p>}
               <div className="admin-actions">
-                <button className="secondary" type="button" aria-expanded={picker === block.id}
-                  disabled={questionAtLimit && picker !== block.id}
-                  onClick={() => setPicker((current) => current === block.id ? null : block.id)}>
-                  {picker === block.id ? text.closePicker : text.pick}
+                <button className="secondary" type="button" aria-expanded={picking}
+                  disabled={questionAtLimit && !picking}
+                  onClick={() => setAddition(picking ? null : { kind: "bank", blockId: block.id })}>
+                  {picking ? text.closePicker : text.pick}
+                </button>
+                <button className="secondary" type="button" aria-expanded={activeAddition?.kind === "new"}
+                  disabled={questionAtLimit}
+                  onClick={(event) => {
+                    questionTrigger.current = event.currentTarget;
+                    if (activeAddition?.kind === "new") closeNewQuestion(block.id);
+                    else setAddition({ kind: "new", blockId: block.id, question: newQuestionDraft() });
+                  }}>
+                  {text.newQuestion}
                 </button>
                 {questionAtLimit && <p className="support">{text.questionLimit}</p>}
               </div>
-              {picker === block.id && <TestQuestionPicker selected={block.questions} atLimit={questionAtLimit}
+              {picking && <TestQuestionPicker selected={block.questions} atLimit={questionAtLimit}
                 onSelect={(question) => addQuestion(block.id, question)} />}
+              {activeAddition?.kind === "new" && (
+                <section ref={questionPanel} className="test-question-picker" aria-label={text.newQuestion}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !event.nativeEvent.isComposing && event.target instanceof HTMLInputElement) {
+                      event.preventDefault();
+                    }
+                  }}>
+                  <QuestionEditor draft={activeAddition.question}
+                    onChange={(question) => setAddition({ ...activeAddition, question, error: undefined })} />
+                  {activeAddition.error && <p role="alert" className="error">{activeAddition.error}</p>}
+                  {adding && <p role="status">{text.addingQuestion}</p>}
+                  <div className="admin-actions">
+                    <button ref={questionSubmit} className="secondary" type="button" disabled={questionAtLimit}
+                      onClick={() => void submitQuestion()}>{text.addToBlock}</button>
+                    <button className="secondary" type="button" onClick={() => closeNewQuestion(block.id)}>{common.cancel}</button>
+                  </div>
+                </section>
+              )}
             </section>
           );
         })}

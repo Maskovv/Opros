@@ -147,3 +147,124 @@ test("конструктор закрыт для анонимного посет
   await expect(page).toHaveURL(/\/me$/);
   await expect(page.getByRole("button", { name: "Создать тест" })).toHaveCount(0);
 });
+
+test("новые вопросы появляются в блоке и банке, настройки сохраняются", async ({ page }) => {
+  const open = "Что было самым полезным на практикуме?";
+  const rating = "Как оцените разбор упражнения?";
+  const yesNo = "Хотите повторить упражнение на следующей встрече?";
+  const title = "Обратная связь о практикуме";
+  await openNewTest(page);
+  await page.getByLabel("Название теста").fill(title);
+  await page.getByRole("button", { name: "Добавить блок" }).click();
+  await addQuestions(page, 1, topics, schedule);
+  const block = page.getByRole("region", { name: "Блок 1", exact: true });
+  const newQuestion = block.getByRole("button", { name: "Новый вопрос", exact: true });
+  const editor = block.getByRole("region", { name: "Новый вопрос", exact: true });
+  const question = editor.getByLabel("Вопрос", { exact: true });
+  const add = editor.getByRole("button", { name: "Добавить в блок", exact: true });
+  const items = block.locator("ol > li");
+
+  await page.setViewportSize({ width: 360, height: 900 });
+  await newQuestion.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(newQuestion).toBeFocused();
+  expect(await newQuestion.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe("solid");
+  await newQuestion.press("Enter");
+  await newQuestion.press("Tab");
+  await expect(question).toBeFocused();
+  await add.click();
+  await expect(editor.getByRole("alert")).toContainText("Введите текст вопроса");
+  await expect(question).toBeFocused();
+  await question.fill(open);
+  await question.press("End");
+  await question.press("Enter");
+  await expect(question).toHaveValue(open + "\n");
+  await expect(page).toHaveURL(/\/admin\/tests$/);
+  await expect(items).toHaveCount(2);
+  await add.click();
+  await expect(items.nth(2)).toContainText(open);
+  await expect(newQuestion).toBeFocused();
+
+  await newQuestion.click();
+  await question.fill(rating);
+  await editor.getByLabel("Тип вопроса").selectOption("rating");
+  await editor.getByLabel("Баллов в шкале").selectOption("10");
+  await add.click();
+  await expect(items.nth(3)).toContainText("Шкала · 10 баллов");
+
+  await newQuestion.click();
+  await question.fill(yesNo);
+  await editor.getByLabel("Тип вопроса").selectOption("yes_no");
+  const explanation = editor.getByRole("checkbox", { name: "Добавить поле «Почему?»" });
+  await explanation.check();
+  await editor.getByRole("checkbox", { name: "Разрешить вариант «Другое»" }).check();
+  await explanation.press("Enter");
+  await expect(explanation).toBeChecked();
+  await expect(page).toHaveURL(/\/admin\/tests$/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await add.click();
+  await expect(items.nth(4)).toContainText("Да / Нет · Почему? · Другое");
+  await expect(newQuestion).toBeDisabled();
+  await expect(block.getByRole("heading", { name: "Блок 1" })).toBeFocused();
+  await expect(block.getByRole("button", { name: "Выбрать из банка" })).toBeDisabled();
+  await expect(block.getByText("Достигнут предел вопросов в блоке.")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/tests\/[a-f0-9-]+$/);
+  await page.getByRole("link", { name: "К тестам" }).click();
+  await page.getByRole("link", { name: `Открыть редактор теста «${title}»` }).click();
+  await expect(items).toHaveCount(5);
+  for (const [index, expected] of [topics, schedule, open, rating, yesNo].entries()) {
+    await expect(items.nth(index)).toContainText(expected);
+  }
+  await expect(items.nth(3)).toContainText("Шкала · 10 баллов");
+  await expect(items.nth(4)).toContainText("Да / Нет · Почему? · Другое");
+
+  await page.getByText("Разделы админки", { exact: true }).click();
+  await page.getByRole("link", { name: "Банк вопросов" }).click();
+  await page.getByRole("searchbox", { name: "Поиск" }).fill(rating);
+  await expect(page.getByRole("row").filter({ hasText: rating })).toBeVisible();
+});
+
+test("отмена не создаёт вопрос, ошибка сохраняет черновик для повтора", async ({ page }) => {
+  const cancelled = "Черновик без сохранения";
+  const individual = "Оцените понятность задания";
+  await openNewTest(page);
+  await page.getByRole("button", { name: "Добавить блок" }).click();
+  const block = page.getByRole("region", { name: "Блок 1", exact: true });
+  const newQuestion = block.getByRole("button", { name: "Новый вопрос", exact: true });
+  const editor = block.getByRole("region", { name: "Новый вопрос", exact: true });
+  const question = editor.getByLabel("Вопрос", { exact: true });
+  const add = editor.getByRole("button", { name: "Добавить в блок", exact: true });
+  await newQuestion.click();
+  await question.fill(cancelled);
+  await editor.getByRole("button", { name: "Отмена", exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(newQuestion).toBeFocused();
+
+  await newQuestion.click();
+  await question.fill(individual);
+  await editor.getByLabel("Тип вопроса").selectOption("rating");
+  await editor.getByLabel("Баллов в шкале").selectOption("10");
+  await page.evaluate(() => {
+    const createId = crypto.randomUUID;
+    crypto.randomUUID = () => {
+      crypto.randomUUID = createId;
+      throw new Error("Simulated question bank failure");
+    };
+  });
+  await add.click();
+  await expect(editor.getByRole("alert")).toContainText("Не удалось добавить вопрос.");
+  await expect(add).toBeFocused();
+  await expect(question).toHaveValue(individual);
+  await expect(editor.getByLabel("Баллов в шкале")).toHaveValue("10");
+  await add.evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
+  await expect(block.locator("ol > li")).toHaveCount(1);
+  await expect(block.locator("ol > li").first()).toContainText(individual);
+
+  await page.getByRole("link", { name: "Банк вопросов" }).click();
+  await expect(page.getByRole("row").filter({ hasText: individual })).toHaveCount(1);
+  await expect(page.getByRole("row").filter({ hasText: cancelled })).toHaveCount(0);
+});
