@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { adminEventsApi } from "../../api/admin-events";
@@ -8,6 +7,7 @@ import { ApiError } from "../../api/client";
 import { adminText as text } from "../../content/admin-events";
 import { saveAdminEventFormSchema } from "../../schemas/admin-events";
 import type { AdminEventForm } from "../../types/admin-events";
+import { BackLink } from "./back-link";
 import { moveField, nextField } from "./form-fields";
 
 type Field = AdminEventForm["fields"][number];
@@ -18,7 +18,7 @@ export function EventFormEditor({ id }: { id: string }) {
 
   return (
     <section className="admin-surface">
-      <Link href="/admin/events">{text.backToEvents}</Link>
+      <BackLink href="/admin/events">{text.backToEvents}</BackLink>
       <h1>{text.form}</h1>
       {event.data && <p>{event.data.title}</p>}
       {(event.isPending || form.isPending) && <p role="status">{text.loading}</p>}

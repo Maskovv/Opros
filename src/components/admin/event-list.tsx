@@ -85,10 +85,13 @@ export function EventList() {
             <thead><tr><th scope="col">{text.eventTitle}</th><th scope="col">{text.registrationStatus}</th><th scope="col">{text.actions}</th></tr></thead>
             <tbody>{query.data.items.map((event) => <tr key={event.id}>
               <th scope="row">{event.title}<Link href={`/e/${event.slug}`} className="table-link">{text.link}</Link></th>
-              <td>{text[event.registrationStatus]}</td>
+              <td><div className="admin-event-meta">
+                <span>{text[event.registrationStatus]}</span>
+                <button className="secondary" type="button" disabled={Boolean(pending || editing)}
+                  onClick={() => setEditing(event)}>{text.edit}</button>
+              </div></td>
               <td><div className="admin-actions admin-event-actions">
-                <button className="secondary" type="button" disabled={Boolean(pending || editing)} onClick={() => setEditing(event)}>{text.edit}</button>
-                <Link href={`/admin/events/${event.id}/form`}>{text.editor}</Link>
+                <Link className="secondary" href={`/admin/events/${event.id}/form`}>{text.editor}</Link>
                 <button className="secondary" type="button" disabled={Boolean(pending || editing)} onClick={() => void act(event, "status")}>
                   {event.registrationStatus === "open" ? text.closeRegistration : text.openRegistration}
                 </button>

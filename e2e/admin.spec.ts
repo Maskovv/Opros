@@ -16,7 +16,11 @@ test("администратор создаёт мероприятие и пуб
   await page.getByRole("button", { name: "Сохранить" }).click();
   const row = page.getByRole("row").filter({ hasText: "Тестовая встреча" });
   await expect(row).toContainText("Закрыта");
-  await row.getByRole("link", { name: "Настроить форму" }).click();
+  await expect(row.getByRole("cell").filter({ hasText: "Закрыта" }).getByRole("button", { name: "Изменить" })).toBeVisible();
+  const formLink = row.getByRole("link", { name: "Настроить форму" });
+  await expect(formLink).toHaveCSS("text-decoration-line", "none");
+  await expect(formLink).toHaveCSS("border-top-width", "1px");
+  await formLink.click();
   await expect(page.getByRole("heading", { name: "Форма регистрации" })).toBeVisible();
   await page.getByRole("button", { name: "Добавить поле" }).click();
   await page.getByRole("button", { name: "Добавить поле" }).click();
@@ -27,7 +31,10 @@ test("администратор создаёт мероприятие и пуб
   await page.getByRole("button", { name: "Выше", exact: true }).nth(1).click();
   await page.getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByText("Форма сохранена.")).toBeVisible();
-  await page.getByRole("link", { name: "К мероприятиям" }).click();
+  const back = page.getByRole("link", { name: "К мероприятиям" });
+  await expect(back).toHaveCSS("text-decoration-line", "none");
+  await expect(back).toHaveCSS("border-top-width", "1px");
+  await back.click();
   await row.getByRole("button", { name: "Открыть регистрацию" }).click();
   await expect(row).toContainText("Открыта");
   const downloadPromise = page.waitForEvent("download");
