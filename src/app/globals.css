@@ -188,6 +188,7 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px
 .admin-actions a { display: inline-flex; min-height: 44px; align-items: center; }
 .admin-actions .secondary, .admin-table .secondary { min-height: 44px; }
 .admin-event-actions { flex-wrap: nowrap; white-space: nowrap; }
+.admin-event-meta { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .admin-confirm, .source-fragment { display: grid; gap: 8px; border-left: 2px solid var(--accent); padding-left: 12px; }
 .source-fragment { white-space: pre-wrap; }
 .secondary {
@@ -201,6 +202,8 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px
 }
 .secondary:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .secondary:disabled { opacity: .65; cursor: default; }
+a.secondary { color: var(--ink); text-decoration: none; }
+.admin-back-link { display: inline-flex; align-items: center; justify-self: start; gap: 8px; }
 
 @supports (appearance: base-select) and selector(select::picker(select)) {
   select,
@@ -255,6 +258,17 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px
 .test-builder-block, .test-question-picker { display: grid; gap: 12px; min-width: 0; }
 .test-builder-block { padding-block: 12px; border-block-start: 1px solid var(--rule); }
 .test-builder-block h3 { font-weight: 600; }
+.test-block-heading { align-items: start; }
+.test-block-heading .admin-actions, .test-builder-question .admin-actions { gap: 4px; }
+.admin-icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+.test-builder-open { text-decoration: none; }
+.test-builder-open:hover > span:first-child { text-decoration: underline; }
 .test-question-picker { background: var(--page); padding: 12px; border-radius: var(--radius-control); }
 .test-builder-list { display: grid; gap: 8px; min-width: 0; padding: 0; list-style: none; }
 .test-builder-question {

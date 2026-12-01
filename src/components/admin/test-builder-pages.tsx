@@ -10,6 +10,8 @@ import { MIN_TEST_DURATION_MINUTES } from "../../config/limits";
 import { adminText as common } from "../../content/admin-events";
 import { testBuilderText as text } from "../../content/test-builder";
 import type { TestBuilderApi, TestDraft } from "../../types/test-builder";
+import { AdminIcon } from "./admin-icon";
+import { BackLink } from "./back-link";
 import { TestBuilderEditor } from "./test-builder-editor";
 
 const path = "/admin/tests";
@@ -43,7 +45,9 @@ function MockTestList({ api }: { api: TestBuilderApi }) {
   return <section className="admin-surface">
     <header className="admin-heading">
       <h1>{creating ? text.create : text.section}</h1>
-      {creating ? <button type="button" className="secondary" onClick={() => setCreating(false)}>{text.back}</button>
+      {creating ? <button type="button" className="secondary admin-back-link" onClick={() => setCreating(false)}>
+        <AdminIcon name="back" />{text.back}
+      </button>
         : <button type="button" className="primary" onClick={() => setCreating(true)}>{text.create}</button>}
     </header>
     {creating ? <TestBuilderEditor initial={emptyDraft} save={create} /> : <>
@@ -53,9 +57,14 @@ function MockTestList({ api }: { api: TestBuilderApi }) {
         <button type="button" className="secondary" onClick={() => void tests.refetch()}>{common.retry}</button>
       </div>}
       {tests.data && (tests.data.length ? <ul className="test-builder-list">
-        {tests.data.map((test) => <li className="test-builder-question" key={test.id}>
-          <Link href={`${path}/${test.id}`}>{test.title}</Link>
-          <span className="support">{text.minutes(test.durationMinutes)}</span>
+        {tests.data.map((test) => <li key={test.id}>
+          <Link className="test-builder-question test-builder-open" href={`${path}/${test.id}`}
+            aria-label={text.openTest(test.title)}>
+            <span>{test.title}</span>
+            <span className="admin-actions"><span className="support">{text.minutes(test.durationMinutes)}</span>
+              <AdminIcon name="forward" />
+            </span>
+          </Link>
         </li>)}
       </ul> : <p>{text.empty}</p>)}
     </>}
@@ -85,7 +94,7 @@ function MockTestDetails({ id, api }: { id: string; api: TestBuilderApi }) {
   }
 
   return <section className="admin-surface">
-    <header className="admin-heading"><h1>{text.edit}</h1><Link className="secondary" href={path}>{text.back}</Link></header>
+    <header className="admin-heading"><h1>{text.edit}</h1><BackLink href={path}>{text.back}</BackLink></header>
     {test.isPending && <p role="status">{common.loading}</p>}
     {test.isError && <div className="admin-actions">
       <p className="error" role="alert">{missing ? text.notFound : common.failure}</p>

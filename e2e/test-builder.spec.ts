@@ -56,7 +56,7 @@ test("администратор собирает тест, сохраняет �
   await move.focus();
   await move.press("Enter");
   await expect(first.locator("ol > li").first()).toContainText(schedule);
-  await first.locator("header + .admin-actions [draggable=true]").dragTo(second.getByRole("heading"));
+  await first.locator("header [draggable=true]").dragTo(second.getByRole("heading"));
   await expect(first.locator("ol > li").first()).toContainText(group);
   await expect(second.locator("ol > li").first()).toContainText(schedule);
 

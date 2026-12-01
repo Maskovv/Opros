@@ -1,12 +1,12 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
 import { questionsApi } from "../../api/questions";
 import { adminText as common } from "../../content/admin-events";
 import { questionText as text } from "../../content/questions";
+import { BackLink } from "./back-link";
 import { confirmationPayload, importRows, type ImportRow } from "./import-draft";
 import { questionListKey } from "./question-bank";
 import { newQuestionDraft, QuestionEditor } from "./question-editor";
@@ -62,7 +62,7 @@ export function ImportPreview() {
 
   return (
     <section className="admin-surface">
-      <Link href="/admin/questions">{text.toBank}</Link>
+      <BackLink href="/admin/questions">{text.toBank}</BackLink>
       <h1>{text.import}</h1>
       {saved !== null && <p role="status">{text.saved(saved)}</p>}
       {rows === null ? (

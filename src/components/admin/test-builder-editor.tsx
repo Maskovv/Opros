@@ -10,6 +10,7 @@ import { testBuilderText as text } from "../../content/test-builder";
 import { testDraftSchema, testDurationSchema, testTitleSchema } from "../../schemas/test-builder";
 import type { Question } from "../../types/questions";
 import type { SavedTest, TestBlock, TestDraft } from "../../types/test-builder";
+import { AdminIcon } from "./admin-icon";
 import { moveBlock, moveQuestion } from "./test-builder-state";
 import { TestQuestionPicker } from "./test-question-picker";
 
@@ -19,10 +20,14 @@ function ReorderButtons({ name, index, count, onMove }: {
   name: string; index: number; count: number; onMove(from: number, to: number): void;
 }) {
   return <>
-    <button className="secondary" type="button" aria-label={text.moveUp(name)} disabled={index === 0}
-      onClick={() => onMove(index, index - 1)}>{text.up}</button>
-    <button className="secondary" type="button" aria-label={text.moveDown(name)} disabled={index === count - 1}
-      onClick={() => onMove(index, index + 1)}>{text.down}</button>
+    <button className="secondary admin-icon-button" type="button" title={text.moveUp(name)}
+      aria-label={text.moveUp(name)} disabled={index === 0} onClick={() => onMove(index, index - 1)}>
+      <AdminIcon name="up" />
+    </button>
+    <button className="secondary admin-icon-button" type="button" title={text.moveDown(name)}
+      aria-label={text.moveDown(name)} disabled={index === count - 1} onClick={() => onMove(index, index + 1)}>
+      <AdminIcon name="down" />
+    </button>
   </>;
 }
 
@@ -147,17 +152,19 @@ export function TestBuilderEditor({ initial, save }: {
             <section className="test-builder-block" key={block.id} aria-labelledby={`${prefix}-${block.id}`}
               onDragOver={(event) => { if (dragged.current?.kind === "block") event.preventDefault(); }}
               onDrop={(event) => dropBlock(event, block.id)}>
-              <header className="admin-heading">
-                <h3 id={`${prefix}-${block.id}`}>{blockName}</h3>
-                <p className="support">{text.count(block.questions.length, MAX_QUESTIONS_PER_BLOCK)}</p>
+              <header className="admin-heading test-block-heading">
+                <div><h3 id={`${prefix}-${block.id}`}>{blockName}</h3>
+                  <p className="support">{text.count(block.questions.length, MAX_QUESTIONS_PER_BLOCK)}</p></div>
+                <div className="admin-actions">
+                  <span className="admin-drag admin-icon-button" draggable={!pending} title={text.drag}
+                    onDragStart={(event) => startDrag(event, { kind: "block", id: block.id })}
+                    onDragEnd={() => { dragged.current = null; }}><AdminIcon name="grip" /></span>
+                  <ReorderButtons name={blockName} index={index} count={draft.blocks.length}
+                    onMove={(from, to) => change((current) => moveBlock(current, from, to))} />
+                  <button className="secondary admin-icon-button" type="button" title={text.removeBlock}
+                    aria-label={text.removeBlock} onClick={() => requestRemoval(block)}><AdminIcon name="trash" /></button>
+                </div>
               </header>
-              <div className="admin-actions">
-                <span className="admin-drag" draggable={!pending} onDragStart={(event) => startDrag(event, { kind: "block", id: block.id })}
-                  onDragEnd={() => { dragged.current = null; }}>{text.drag}</span>
-                <ReorderButtons name={blockName} index={index} count={draft.blocks.length}
-                  onMove={(from, to) => change((current) => moveBlock(current, from, to))} />
-                <button className="secondary" type="button" onClick={() => requestRemoval(block)}>{text.removeBlock}</button>
-              </div>
               {block.questions.length ? <ol className="test-builder-list">
                 {block.questions.map((question, questionIndex) => (
                   <li className="test-builder-question" key={question.id} onDragOver={(event) => {
@@ -165,12 +172,18 @@ export function TestBuilderEditor({ initial, save }: {
                   }} onDrop={(event) => dropQuestion(event, block, question.id)}>
                     <div><p>{question.text}</p><p className="support">{questionText.types[question.type]}</p></div>
                     <div className="admin-actions">
-                      <span className="admin-drag" draggable={!pending} onDragEnd={() => { dragged.current = null; }}
-                        onDragStart={(event) => startDrag(event, { kind: "question", blockId: block.id, id: question.id })}>{text.drag}</span>
+                      <span className="admin-drag admin-icon-button" draggable={!pending} title={text.drag}
+                        onDragEnd={() => { dragged.current = null; }}
+                        onDragStart={(event) => startDrag(event, { kind: "question", blockId: block.id, id: question.id })}>
+                        <AdminIcon name="grip" />
+                      </span>
                       <ReorderButtons name={question.text} index={questionIndex} count={block.questions.length}
                         onMove={(from, to) => change((current) => moveQuestion(current, block.id, from, to))} />
-                      <button className="secondary" type="button" aria-label={text.removeQuestion(question.text)}
-                        onClick={() => updateQuestions(block.id, (questions) => questions.filter(({ id }) => id !== question.id))}>{text.remove}</button>
+                      <button className="secondary admin-icon-button" type="button" title={text.removeQuestion(question.text)}
+                        aria-label={text.removeQuestion(question.text)}
+                        onClick={() => updateQuestions(block.id, (questions) => questions.filter(({ id }) => id !== question.id))}>
+                        <AdminIcon name="remove" />
+                      </button>
                     </div>
                   </li>
                 ))}
