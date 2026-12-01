@@ -9,13 +9,19 @@ export interface PublicTest extends Pick<TestDraft, "title" | "durationMinutes">
 
 export type TestAnswer = z.infer<typeof testAnswerSchema>;
 export type TestSubmission = z.infer<typeof testSubmissionSchema>;
-export type TestReceipt = { code: string };
-export type RespondentResult = TestReceipt & { test: PublicTest; answers: TestAnswer[] };
+export type RespondentResult = { code: string; test: PublicTest; answers: TestAnswer[] };
+export type TestRun = { id: string; slug: string; startedAtMs: number; deadlineMs: number; test: PublicTest };
+export type TestAttempt = { id: string; run: TestRun };
+export type RecentRespondent = { runId: string; testTitle: string; code: string };
 
 export interface TestFlowApi {
   getTest(slug: string): Promise<PublicTest | null>;
-  submit(input: TestSubmission): Promise<TestReceipt>;
-  getReceipt(): TestReceipt | null;
+  getRun(slug: string): Promise<TestRun | null>;
+  startRun(slug: string): Promise<TestRun>;
+  beginAttempt(runId: string, consent: true, consentVersion: string): Promise<TestAttempt>;
+  submit(input: TestSubmission): Promise<void>;
+  hasReceipt(): boolean;
   clearReceipt(): void;
   findRespondent(code: string): Promise<RespondentResult | null>;
+  listRecentRespondentCodes(): Promise<RecentRespondent[]>;
 }

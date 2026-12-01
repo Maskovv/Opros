@@ -18,7 +18,7 @@ test("keepsAnswersSeparateAcrossBlocks", () => {
 });
 
 test("rejectsInvalidConsentAndAnswers", () => {
-  const input = { slug: "demo", attemptId: "attempt", consent: true, consentVersion: "mock-v1", reason: "manual", answers: [] };
+  const input = { slug: "demo", runId: "run", attemptId: "attempt", consent: true, consentVersion: "mock-v1", reason: "manual", answers: [] };
   expect(testSubmissionSchema.safeParse(input).success).toBe(true);
   expect(testSubmissionSchema.safeParse({ ...input, consent: false }).success).toBe(false);
   expect(testSubmissionSchema.safeParse({ ...input, consentVersion: " " }).success).toBe(false);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
@@ -12,7 +12,7 @@ import { testFlowText as text } from "../../content/test-flow";
 import { getEmoji } from "../../lib/emoji";
 import { isValidTestAnswer, validateBlockAnswers } from "../../schemas/test-flow";
 import type { Question } from "../../types/questions";
-import type { PublicTest, TestAnswer, TestFlowApi, TestSubmission } from "../../types/test-flow";
+import type { PublicTest, TestAnswer, TestAttempt as StartedAttempt, TestFlowApi, TestSubmission } from "../../types/test-flow";
 import { common } from "../../content/common";
 import { SessionFailure } from "../auth/protected-content";
 import { authPagePath, testReturnPath } from "../auth/route-access";
@@ -54,21 +54,53 @@ function TestLoader({ slug, api }: { slug: string; api: TestFlowApi }) {
 
 function TestStart({ test, api }: { test: PublicTest; api: TestFlowApi }) {
   const [consent, setConsent] = useState(false);
-  const [attempt, setAttempt] = useState<{ id: string; deadline: number; version: string }>();
+  const [ready, setReady] = useState(false);
+  const [now, setNow] = useState(Date.now);
   const version = MOCK_CONSENT_VERSION;
-  if (attempt) return <TestAttempt test={test} api={api} attempt={attempt} />;
+  const join = useMutation({
+    mutationFn: (runId: string) => api.beginAttempt(runId, true, version),
+    onSuccess: () => api.clearReceipt(),
+  });
+  const attempt = join.data;
+  const run = useQuery({ queryKey: ["test-run", test.slug], queryFn: () => api.getRun(test.slug),
+    retry: false, enabled: !attempt, refetchInterval: 1000 });
+  const joinAfterStart = useEffectEvent((runId: string) => join.mutate(runId));
+  const deadline = run.data?.deadlineMs;
+  const runId = run.data?.id;
+  const closed = deadline !== undefined && now >= deadline;
+
+  useEffect(() => {
+    if (attempt) return;
+    const interval = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(interval);
+  }, [attempt]);
+  useEffect(() => {
+    if (!ready || !consent || !runId || closed || !join.isIdle) return;
+    const timeout = window.setTimeout(() => joinAfterStart(runId), 0);
+    return () => window.clearTimeout(timeout);
+  }, [ready, consent, runId, closed, join.isIdle]);
+
+  if (attempt) return <TestAttempt api={api} attempt={attempt} version={version} />;
+  const displayed = run.data?.test ?? test;
   return <section className="panel test-flow-panel">
-    <h1>{test.title}</h1><p>{text.duration(test.durationMinutes)}</p>
+    <h1>{displayed.title}</h1><p>{text.duration(displayed.durationMinutes)}</p>
+    {closed && <p role="status">{text.closed}</p>}
+    {!closed && run.isPending && <p role="status">{text.loading}</p>}
+    {!closed && run.isError && <p role="alert" className="error">{text.loadFailure}</p>}
+    {!closed && !run.isPending && !run.isError && <>
+    {!runId && <p role="status">{ready && consent ? text.waitingWithConsent : text.waiting}</p>}
     <form className="form" onSubmit={(event) => {
       event.preventDefault();
-      if (!consent || !version.trim()) return;
-      const id = Array.from(crypto.getRandomValues(new Uint32Array(4)), (value) => value.toString(16).padStart(8, "0")).join("");
-      api.clearReceipt();
-      setAttempt({ id, deadline: Date.now() + test.durationMinutes * 60_000, version });
+      if (!consent || !version.trim() || join.isPending) return;
+      if (runId) join.mutate(runId);
+      else setReady(true);
     }}>
       <div className="legal-notice">
         <label className="consent">
-          <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
+          <input type="checkbox" checked={consent} onChange={(event) => {
+            setConsent(event.target.checked);
+            if (!event.target.checked) setReady(false);
+          }} disabled={join.isPending} />
           <span>{legal.checkbox}</span>
         </label>
         <p className="support">{legal.undertaking}</p>
@@ -79,19 +111,24 @@ function TestStart({ test, api }: { test: PublicTest; api: TestFlowApi }) {
         </nav>
       </div>
       {!version.trim() && <p className="support">{text.consentUnavailable}</p>}
-      <button type="submit" className="primary" disabled={!consent || !version.trim()}>{text.start}</button>
+      {join.isError && <p role="alert" className="error">{text.joinFailure}</p>}
+      <button type="submit" className="primary" disabled={!consent || !version.trim() || join.isPending || (ready && !runId)}>
+        {runId ? text.join : text.confirmConsent}
+      </button>
     </form>
+    </>}
   </section>;
 }
 
-function TestAttempt({ test, api, attempt }: {
-  test: PublicTest; api: TestFlowApi; attempt: { id: string; deadline: number; version: string };
+function TestAttempt({ api, attempt, version }: {
+  api: TestFlowApi; attempt: StartedAttempt; version: string;
 }) {
+  const { test, id: runId, deadlineMs: deadline } = attempt.run;
   const router = useRouter();
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<TestAnswer[]>([]);
   const [invalid, setInvalid] = useState<string[]>([]);
-  const [remaining, setRemaining] = useState(() => getRemainingSeconds(attempt.deadline, Date.now()));
+  const [remaining, setRemaining] = useState(() => getRemainingSeconds(deadline, Date.now()));
   const [status, setStatus] = useState<"idle" | "sending" | "error">("idle");
   const [send] = useState(() => createAttemptSubmission(api.submit));
   const active = useRef(false);
@@ -110,7 +147,7 @@ function TestAttempt({ test, api, attempt }: {
     setStatus("sending");
     try {
       await send({
-        slug: test.slug, attemptId: attempt.id, consent: true, consentVersion: attempt.version, reason,
+        slug: test.slug, runId, attemptId: attempt.id, consent: true, consentVersion: version, reason,
         answers: answers.filter((answer) => {
           const question = test.blocks.find(({ id }) => id === answer.blockId)
             ?.questions.find(({ id }) => id === answer.questionId);
@@ -124,7 +161,7 @@ function TestAttempt({ test, api, attempt }: {
   }
 
   const tick = useEffectEvent(() => {
-    const seconds = getRemainingSeconds(attempt.deadline, Date.now());
+    const seconds = getRemainingSeconds(deadline, Date.now());
     setRemaining(seconds);
     if (!seconds && status === "idle") void submit("expired");
   });
@@ -139,7 +176,7 @@ function TestAttempt({ test, api, attempt }: {
   }, []);
 
   function update(value: TestAnswer) {
-    if (Date.now() >= attempt.deadline) return;
+    if (Date.now() >= deadline) return;
     setAnswers((current) => [
       ...current.filter((item) => item.blockId !== value.blockId || item.questionId !== value.questionId),
       value,
@@ -152,7 +189,7 @@ function TestAttempt({ test, api, attempt }: {
   function advance(event: FormEvent) {
     event.preventDefault();
     if (status !== "idle") return;
-    if (Date.now() >= attempt.deadline) {
+    if (Date.now() >= deadline) {
       setRemaining(0);
       void submit("expired");
       return;
@@ -184,7 +221,8 @@ function TestAttempt({ test, api, attempt }: {
       <div className="test-flow-actions">
         {index > 0 && status === "idle" && remaining > 0 && <button type="button" className="secondary"
           onClick={() => { setInvalid([]); setIndex(index - 1); }}>{text.back}</button>}
-        {status === "error" ? <button type="button" className="primary" onClick={() => void submit("expired")}>{text.retry}</button>
+        {status === "error" ? <button type="button" className="primary"
+          onClick={() => void submit(Date.now() >= deadline ? "expired" : "manual")}>{text.retry}</button>
           : <button type="submit" className="primary" disabled={status === "sending" || remaining === 0}>
             {status === "sending" ? text.sending : last ? text.submit : text.next}
           </button>}

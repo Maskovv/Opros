@@ -15,7 +15,7 @@ export const testAnswerSchema = z.discriminatedUnion("type", [
 ]).refine((answer) => answer.type !== "yes_no" || (answer.value === "other") === Boolean(answer.other));
 
 export const testSubmissionSchema = z.strictObject({
-  slug: text, attemptId: text, consent: z.literal(true), consentVersion: text,
+  slug: text, runId: text, attemptId: text, consent: z.literal(true), consentVersion: text,
   reason: z.enum(["manual", "expired"]),
   answers: z.array(testAnswerSchema).max(MAX_QUESTIONS_PER_BLOCK * MAX_TEST_BLOCKS),
 }).refine(({ answers }) => new Set(answers.map(({ blockId, questionId }) => JSON.stringify([blockId, questionId]))).size === answers.length);

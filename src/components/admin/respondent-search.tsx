@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { testFlowApi } from "../../api/test-flow";
@@ -21,6 +22,18 @@ function SearchForm({ api }: { api: TestFlowApi }) {
   const [input, setInput] = useState("");
   const [result, setResult] = useState<RespondentResult | null>(null);
   const [status, setStatus] = useState<"idle" | "pending" | "invalid" | "empty" | "error">("idle");
+  const recent = useQuery({
+    queryKey: ["admin", "recent-respondents"],
+    queryFn: () => api.listRecentRespondentCodes(),
+    retry: false,
+    refetchOnMount: "always",
+  });
+
+  function selectCode(code: string) {
+    setInput(code);
+    setResult(null);
+    setStatus("idle");
+  }
 
   async function search(event: FormEvent) {
     event.preventDefault();
@@ -44,11 +57,8 @@ function SearchForm({ api }: { api: TestFlowApi }) {
   return <>
     <form className="form respondent-form" method="post" onSubmit={(event) => void search(event)}>
       <label className="field">{text.codeLabel}
-        <input type="text" value={input} onChange={(event) => {
-          setInput(event.target.value);
-          setResult(null);
-          setStatus("idle");
-        }} disabled={status === "pending"} autoComplete="off" spellCheck={false}
+        <input type="text" value={input} onChange={(event) => selectCode(event.target.value)}
+        disabled={status === "pending"} autoComplete="off" spellCheck={false}
         aria-invalid={status === "invalid"} aria-describedby={status === "invalid" ? "respondent-code-error" : undefined} />
       </label>
       <button type="submit" className="primary" disabled={status === "pending"}>
@@ -59,6 +69,18 @@ function SearchForm({ api }: { api: TestFlowApi }) {
     {status === "error" && <p className="error" role="alert">{text.searchFailure}</p>}
     {status === "empty" && <p role="status">{text.notFound}</p>}
     {result && <RespondentAnswers result={result} />}
+    <section className="admin-editor" aria-labelledby="recent-respondents">
+      <h2 id="recent-respondents">{text.showAnswers}</h2>
+      {recent.isFetching && <p role="status">{text.searching}</p>}
+      {recent.isError && <p role="alert" className="error">{text.searchFailure}</p>}
+      {!recent.isFetching && !recent.isError && recent.data && (recent.data.length ? <ul className="respondent-codes">
+        {recent.data.map(({ code, testTitle }) => <li key={code}>
+          <span>{testTitle}</span>
+          <button type="button" className="secondary" disabled={status === "pending"}
+            onClick={() => selectCode(code)}>{code}</button>
+        </li>)}
+      </ul> : <p>{text.noResponses}</p>)}
+    </section>
   </>;
 }
 

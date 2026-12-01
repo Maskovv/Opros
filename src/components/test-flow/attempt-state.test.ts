@@ -11,18 +11,18 @@ test("calculatesRemainingTimeFromDeadline", () => {
 
 test("retriesFrozenSubmissionWithoutDuplicate", async () => {
   const payload: TestSubmission = {
-    slug: "demo", attemptId: "attempt", consent: true, consentVersion: "mock-v1", reason: "manual", answers: [],
+    slug: "demo", runId: "run", attemptId: "attempt", consent: true, consentVersion: "mock-v1", reason: "manual", answers: [],
   };
   const mock = vi.fn()
     .mockRejectedValueOnce(new Error("offline"))
-    .mockResolvedValueOnce({ code: "R-AAAAAA" });
+    .mockResolvedValueOnce(undefined);
   const send = createAttemptSubmission(mock);
   const manual = send(payload);
   expect(send({ ...payload, reason: "expired" })).toBe(manual);
   await expect(manual).rejects.toThrow("offline");
   payload.answers.push({ blockId: "block", questionId: "question", type: "open", value: "Ответ" });
-  await expect(send({ ...payload, reason: "expired" })).resolves.toEqual({ code: "R-AAAAAA" });
-  expect(mock).toHaveBeenLastCalledWith({ ...payload, answers: [] });
-  await expect(send(payload)).resolves.toEqual({ code: "R-AAAAAA" });
+  await expect(send({ ...payload, reason: "expired" })).resolves.toBeUndefined();
+  expect(mock).toHaveBeenLastCalledWith({ ...payload, reason: "expired", answers: [] });
+  await expect(send(payload)).resolves.toBeUndefined();
   expect(mock).toHaveBeenCalledTimes(2);
 });
