@@ -6,10 +6,12 @@ import { useParams, usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { ApiError } from "../../api/client";
 import { testBuilderApi } from "../../api/test-builder";
+import { testFlowApi } from "../../api/test-flow";
 import { MIN_TEST_DURATION_MINUTES } from "../../config/limits";
 import { DEMO_TEST_SLUG } from "../../config/test-flow";
 import { adminText as common } from "../../content/admin-events";
 import { testBuilderText as text } from "../../content/test-builder";
+import { testFlowText } from "../../content/test-flow";
 import type { TestBuilderApi, TestDraft } from "../../types/test-builder";
 import { AdminIcon } from "./admin-icon";
 import { BackLink } from "./back-link";
@@ -53,7 +55,7 @@ function MockTestList({ api }: { api: TestBuilderApi }) {
         : <button type="button" className="primary" onClick={() => setCreating(true)}>{text.create}</button>}
     </header>
     {creating ? <TestBuilderEditor initial={emptyDraft} save={create} /> : <>
-      <TestQr slug={DEMO_TEST_SLUG} />
+      {testFlowApi && <TestQr slug={DEMO_TEST_SLUG} title={testFlowText.demoTitle} api={testFlowApi} />}
       {tests.isPending && <p role="status">{common.loading}</p>}
       {tests.isError && <div className="admin-actions">
         <p className="error" role="alert">{common.failure}</p>
@@ -103,7 +105,7 @@ function MockTestDetails({ id, api }: { id: string; api: TestBuilderApi }) {
       <p className="error" role="alert">{missing ? text.notFound : common.failure}</p>
       {!missing && <button type="button" className="secondary" onClick={() => void test.refetch()}>{common.retry}</button>}
     </div>}
-    {saved && <><TestQr slug={saved.id} /><TestBuilderEditor initial={{
+    {saved && <>{testFlowApi && <TestQr slug={saved.id} title={saved.title} api={testFlowApi} />}<TestBuilderEditor initial={{
       title: saved.title, durationMinutes: saved.durationMinutes, showWordCloud: saved.showWordCloud, blocks: saved.blocks,
     }} save={update} /></>}
   </section>;

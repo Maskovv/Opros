@@ -72,7 +72,7 @@ test("администратор собирает тест, сохраняет �
   await expect(page).toHaveURL(/\/admin\/tests\/[a-f0-9-]+$/);
   const savedUrl = page.url();
   const id = new URL(savedUrl).pathname.split("/").at(-1);
-  await page.getByText("QR для участников", { exact: true }).click();
+  await page.getByRole("button", { name: "Начать тест", exact: true }).click();
   await expect(page.getByRole("img", { name: "QR-ссылка на тест" })).toBeVisible();
   const openSavedTest = page.getByRole("link", { name: "Открыть тест", exact: true });
   await expect(openSavedTest).toHaveAttribute("href", `/t/${id}`);

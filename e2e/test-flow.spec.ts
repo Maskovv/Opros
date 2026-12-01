@@ -17,7 +17,7 @@ async function login(page: Page) {
 async function start(page: Page) {
   await expect(page.getByRole("heading", { name: demoTitle })).toBeVisible();
   await expect(page.getByRole("timer")).toHaveCount(0);
-  const startButton = page.getByRole("button", { name: "Начать" });
+  const startButton = page.getByRole("button", { name: "Перейти к вопросам" });
   await expect(startButton).toBeDisabled();
   const consent = page.getByRole("checkbox");
   await expect(consent).not.toBeChecked();
@@ -27,11 +27,11 @@ async function start(page: Page) {
   await expect(page.getByRole("heading", { name: "Блок 1 из 2" })).toBeFocused();
 }
 
-async function codeFromReceipt(page: Page) {
+async function expectReceipt(page: Page) {
   await expect(page).toHaveURL(/\/thanks$/);
-  const field = page.getByLabel("Код участника");
-  await expect(field).toHaveValue(/^R-[A-HJKMNP-Z2-9]{6}$/);
-  return field.inputValue();
+  await expect(page.getByRole("heading", { name: "Спасибо за ответы" })).toBeVisible();
+  await expect(page.getByLabel("Код участника")).toHaveCount(0);
+  await expect(page.locator("main")).not.toContainText(/R-[A-Z2-9]{6}/u);
 }
 
 async function openSearch(page: Page) {
@@ -47,7 +47,7 @@ async function openSearch(page: Page) {
 async function openDemoAsAdmin(page: Page) {
   await login(page);
   await page.getByRole("link", { name: "Тесты", exact: true }).click();
-  await page.getByText("QR демо-теста", { exact: true }).click();
+  await page.getByRole("button", { name: "Начать демо-тест" }).click();
 }
 
 test("QR открывает демо в новом браузере, ответы можно отправить и найти по коду", async ({ page, browser, baseURL }) => {
@@ -57,7 +57,18 @@ test("QR открывает демо в новом браузере, ответ�
   page.on("request", (request) => requests.push(request.url()));
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => consoleMessages.push(message.text()));
+  await page.addInitScript(() => {
+    Element.prototype.requestFullscreen = () => Promise.reject(new Error("Fullscreen disabled in this test"));
+  });
   await openDemoAsAdmin(page);
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  expect((await dialog.boundingBox())?.width).toBe(page.viewportSize()?.width);
+  await page.keyboard.press("Escape");
+  await expect(dialog).not.toBeVisible();
+  const trigger = page.getByRole("button", { name: "Начать демо-тест" });
+  await expect(trigger).toBeFocused();
+  await trigger.press("Enter");
   const canvas = page.getByRole("img", { name: "QR-ссылка на тест" });
   await expect(canvas).toBeVisible();
   const pixels = await canvas.evaluate((element: HTMLCanvasElement) => {
@@ -72,15 +83,32 @@ test("QR открывает демо в новом браузере, ответ�
   try {
     const phone = await mobile.newPage();
     await phone.goto(url);
+    await expect(phone.getByRole("checkbox")).toHaveCount(0);
+    await phone.getByRole("link", { name: "Войти для прохождения" }).click();
+    await phone.getByLabel("Электронная почта").fill("user@webtest.example");
+    await phone.getByLabel("Пароль", { exact: true }).fill("demo-user-2026");
+    await phone.getByRole("button", { name: "Войти" }).click();
+    await expect(phone).toHaveURL(url);
     await expect(phone.getByRole("heading", { name: demoTitle })).toBeVisible();
-    await phone.goto("/t/unknown");
-    await expect(phone.getByText("Тест по этой ссылке недоступен.")).toBeVisible();
+    await expect(phone.getByText("Ждём старта от ведущего.")).toBeVisible();
     await phone.goto("/admin/respondents");
     await expect(phone).toHaveURL(/\/login(?:\?|$)/);
   } finally {
     await mobile.close();
   }
 
+  await page.getByRole("link", { name: "Открыть демо-тест" }).click();
+  await expect(page.getByText("Ждём старта от ведущего.")).toBeVisible();
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Подтвердить согласие" }).click();
+  await expect(page.getByText("Согласие принято. Вопросы откроются после старта.")).toBeVisible();
+  await expect(page.getByLabel(openQuestion)).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/admin\/tests$/);
+  await trigger.click();
+  await page.getByRole("button", { name: "Старт", exact: true }).click();
+  await expect(dialog.getByRole("timer")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Старт", exact: true })).toHaveCount(0);
   await page.getByRole("link", { name: "Открыть демо-тест" }).click();
   await expect(page.getByText("Тестовая версия согласия: mock-v1")).toBeVisible();
   await start(page);
@@ -119,15 +147,13 @@ test("QR открывает демо в новом браузере, ответ�
   await expect(page.getByLabel("Ваш вариант ответа")).toBeFocused();
   await page.getByLabel("Ваш вариант ответа").fill("Зависит от темы");
   await page.getByRole("button", { name: "Отправить ответы" }).click();
-  const code = await codeFromReceipt(page);
-  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true }));
-  await page.getByRole("button", { name: "Скопировать" }).click();
-  await expect(page.getByText("Скопируйте выделенный код.")).toBeVisible();
-  expect(await page.getByLabel("Код участника").evaluate((input: HTMLInputElement) =>
-    input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0))).toBe(code);
+  await expectReceipt(page);
 
   await openSearch(page);
   const searchField = page.getByLabel("Код участника");
+  const codeButton = page.getByRole("button", { name: /^R-[A-HJKMNP-Z2-9]{6}$/u });
+  await codeButton.click();
+  const code = await searchField.inputValue();
   await searchField.fill(code.slice(0, -1));
   const search = page.getByRole("button", { name: "Найти" });
   await search.click();
@@ -152,15 +178,40 @@ test("QR открывает демо в новом браузере, ответ�
   expect(consoleMessages.join("\n")).not.toContain(answer);
   expect(errors).toEqual([]);
   await page.goto("/thanks");
-  await expect(page.getByText("Код появится после отправки ответов.")).toBeVisible();
+  await expect(page.getByText("Отправка ответов не подтверждена.")).toBeVisible();
   await expect(page.getByLabel("Код участника")).toHaveCount(0);
 });
 
+test("после регистрации по ссылке участник возвращается к тесту", async ({ page }) => {
+  await page.goto(demo);
+  await page.getByRole("link", { name: "Войти для прохождения" }).click();
+  await page.locator("a[href^='/register']").click();
+
+  await expect(page.getByRole("heading", { name: "Регистрация" })).toBeVisible();
+  const email = page.getByRole("textbox", { name: "Электронная почта", exact: true });
+  const password = page.locator('input[autocomplete="new-password"]');
+  await email.fill("new-test-user@webtest.example");
+  await password.fill("demo-user-2026");
+  await page.getByRole("checkbox").check();
+  await expect(email).toHaveValue("new-test-user@webtest.example");
+  await expect(password).toHaveValue("demo-user-2026");
+  await page.getByRole("button", { name: "Создать аккаунт", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`${demo}$`, "u"));
+  await expect(page.getByRole("heading", { name: demoTitle })).toBeVisible();
+});
+
 test("таймер отправляет заполненную часть, после ошибки можно повторить", async ({ page }) => {
-  await openDemoAsAdmin(page);
-  await page.getByRole("link", { name: "Открыть демо-тест" }).click();
   await page.clock.install();
+  await openDemoAsAdmin(page);
+  if (await page.evaluate(() => document.fullscreenEnabled)) {
+    await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(true);
+  }
+  await page.getByRole("button", { name: "Старт", exact: true }).click();
+  await expect(page.getByRole("timer")).toBeVisible();
+  await page.clock.fastForward(60_000);
+  await page.getByRole("link", { name: "Открыть демо-тест" }).click();
   await start(page);
+  await expect(page.getByRole("timer")).toContainText(/[34]:[0-5][0-9]/u);
   await page.getByLabel(openQuestion).fill(answer);
   const currentTime = await page.evaluate(() => Date.now());
   await page.clock.pauseAt(currentTime + 1000);
@@ -173,13 +224,16 @@ test("таймер отправляет заполненную часть, по�
       throw new Error("Тестовый сбой");
     };
   });
-  await page.clock.runFor(300);
+  await page.clock.runFor(700);
   await expect(page.getByRole("alert").filter({ hasText: "Не удалось отправить ответы. Повторите отправку." })).toBeVisible();
   await expect(page.getByRole("timer")).toContainText("0:00");
+  await page.clock.resume();
   await page.getByRole("button", { name: "Повторить" }).click();
-  const code = await codeFromReceipt(page);
+  await expectReceipt(page);
   await openSearch(page);
-  await page.getByLabel("Код участника").fill(code);
+  const codeButton = page.getByRole("button", { name: /^R-[A-HJKMNP-Z2-9]{6}$/u });
+  await expect(codeButton).toHaveCount(1);
+  await codeButton.click();
   await page.getByRole("button", { name: "Найти" }).click();
   await expect(page.getByText(answer, { exact: true })).toBeVisible();
   await expect(page.getByText("Без ответа", { exact: true })).toHaveCount(2);
