@@ -82,6 +82,7 @@ test("QR открывает демо в новом браузере, ответ�
   }
 
   await page.getByRole("link", { name: "Открыть демо-тест" }).click();
+  await expect(page.getByText("Тестовая версия согласия: mock-v1")).toBeVisible();
   await start(page);
   await page.getByRole("button", { name: "Далее" }).click();
   await expect(page.getByLabel(openQuestion)).toBeFocused();
@@ -125,6 +126,9 @@ test("QR открывает демо в новом браузере, ответ�
   const search = page.getByRole("button", { name: "Найти" });
   await search.click();
   await expect(page.getByRole("alert").filter({ hasText: "Введите код участника полностью." })).toBeVisible();
+  await searchField.fill(code === "R-AAAAAA" ? "R-BBBBBB" : "R-AAAAAA");
+  await search.click();
+  await expect(page.getByText("Ответы по этому коду не найдены.")).toBeVisible();
   await searchField.fill(` ${code.toLowerCase()} `);
   await search.click();
   await expect(page.getByRole("heading", { name: demoTitle })).toBeVisible();
@@ -152,6 +156,10 @@ test("таймер отправляет заполненную часть, по�
   await page.clock.install();
   await start(page);
   await page.getByLabel(openQuestion).fill(answer);
+  const currentTime = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(currentTime + 1000);
+  await page.clock.setSystemTime(currentTime + 301_000);
+  await page.getByLabel(openQuestion).fill("Запоздалое изменение");
   await page.evaluate(() => {
     const original = crypto.getRandomValues;
     crypto.getRandomValues = () => {
@@ -159,7 +167,7 @@ test("таймер отправляет заполненную часть, по�
       throw new Error("Тестовый сбой");
     };
   });
-  await page.clock.fastForward("05:01");
+  await page.clock.runFor(300);
   await expect(page.getByRole("alert").filter({ hasText: "Не удалось отправить ответы. Повторите отправку." })).toBeVisible();
   await expect(page.getByRole("timer")).toContainText("0:00");
   await page.getByRole("button", { name: "Повторить" }).click();

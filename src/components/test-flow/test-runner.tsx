@@ -55,6 +55,7 @@ function TestStart({ test, api }: { test: PublicTest; api: TestFlowApi }) {
           <span>{legal.checkbox}</span>
         </label>
         <p className="support">{legal.undertaking}</p>
+        {version.trim() && <p className="support">{legal.mockVersion(version)}</p>}
         <nav className="legal-links">
           <Link href="/privacy">{legal.privacyTitle}</Link>
           <Link href="/consent">{legal.consentTitle}</Link>
@@ -121,6 +122,7 @@ function TestAttempt({ test, api, attempt }: {
   }, []);
 
   function update(value: TestAnswer) {
+    if (Date.now() >= attempt.deadline) return;
     setAnswers((current) => [
       ...current.filter((item) => item.blockId !== value.blockId || item.questionId !== value.questionId),
       value,
