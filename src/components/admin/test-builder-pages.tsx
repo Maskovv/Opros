@@ -9,16 +9,18 @@ import { testBuilderApi } from "../../api/test-builder";
 import { testFlowApi } from "../../api/test-flow";
 import { MIN_TEST_DURATION_MINUTES } from "../../config/limits";
 import { DEMO_TEST_SLUG } from "../../config/test-flow";
+import { ADMIN_TESTS_PATH, DEMO_RESULTS_ID, testResultsPath } from "../../config/results";
 import { adminText as common } from "../../content/admin-events";
 import { testBuilderText as text } from "../../content/test-builder";
 import { testFlowText } from "../../content/test-flow";
+import { resultsText } from "../../content/results";
 import type { TestBuilderApi, TestDraft } from "../../types/test-builder";
 import { AdminIcon } from "./admin-icon";
 import { BackLink } from "./back-link";
 import { TestBuilderEditor } from "./test-builder-editor";
 import { TestQr } from "./test-qr";
 
-const path = "/admin/tests";
+const path = ADMIN_TESTS_PATH;
 const listKey = ["admin", "tests"] as const;
 const detailKey = (id: string) => ["admin", "test", id] as const;
 const emptyDraft: TestDraft = { title: "", durationMinutes: MIN_TEST_DURATION_MINUTES, showWordCloud: false, blocks: [] };
@@ -55,14 +57,17 @@ function MockTestList({ api }: { api: TestBuilderApi }) {
         : <button type="button" className="primary" onClick={() => setCreating(true)}>{text.create}</button>}
     </header>
     {creating ? <TestBuilderEditor initial={emptyDraft} save={create} /> : <>
-      {testFlowApi && <TestQr slug={DEMO_TEST_SLUG} title={testFlowText.demoTitle} api={testFlowApi} />}
+      {testFlowApi && <div className="admin-actions">
+        <TestQr slug={DEMO_TEST_SLUG} title={testFlowText.demoTitle} api={testFlowApi} />
+        <Link className="secondary admin-back-link" href={testResultsPath(DEMO_RESULTS_ID)}>{resultsText.demoLink}</Link>
+      </div>}
       {tests.isPending && <p role="status">{common.loading}</p>}
       {tests.isError && <div className="admin-actions">
         <p className="error" role="alert">{common.failure}</p>
         <button type="button" className="secondary" onClick={() => void tests.refetch()}>{common.retry}</button>
       </div>}
       {tests.data && (tests.data.length ? <ul className="test-builder-list">
-        {tests.data.map((test) => <li key={test.id}>
+        {tests.data.map((test) => <li key={test.id} className="test-list-result-row">
           <Link className="test-builder-question test-builder-open" href={`${path}/${test.id}`}
             aria-label={text.openTest(test.title)}>
             <span>{test.title}</span>
@@ -70,6 +75,7 @@ function MockTestList({ api }: { api: TestBuilderApi }) {
               <AdminIcon name="forward" />
             </span>
           </Link>
+          <Link className="secondary admin-back-link" href={testResultsPath(test.id)}>{resultsText.results}</Link>
         </li>)}
       </ul> : <p>{text.empty}</p>)}
     </>}
@@ -105,7 +111,10 @@ function MockTestDetails({ id, api }: { id: string; api: TestBuilderApi }) {
       <p className="error" role="alert">{missing ? text.notFound : common.failure}</p>
       {!missing && <button type="button" className="secondary" onClick={() => void test.refetch()}>{common.retry}</button>}
     </div>}
-    {saved && <>{testFlowApi && <TestQr slug={saved.id} title={saved.title} api={testFlowApi} />}<TestBuilderEditor initial={{
+    {saved && <>{testFlowApi && <div className="admin-actions">
+      <TestQr slug={saved.id} title={saved.title} api={testFlowApi} />
+      <Link className="secondary admin-back-link" href={testResultsPath(saved.id)}>{resultsText.results}</Link>
+    </div>}<TestBuilderEditor initial={{
       title: saved.title, durationMinutes: saved.durationMinutes, showWordCloud: saved.showWordCloud, blocks: saved.blocks,
     }} save={update} /></>}
   </section>;

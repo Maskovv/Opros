@@ -5,8 +5,10 @@ import Link from "next/link";
 import encodeQR from "qr";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { DEMO_TEST_SLUG, PUBLIC_TEST_PATH } from "../../config/test-flow";
+import { testResultsQueryKey } from "../../config/results";
 import { testFlowText as text } from "../../content/test-flow";
 import type { TestFlowApi } from "../../types/test-flow";
+import type { TestResults } from "../../types/results";
 import { getRemainingSeconds } from "../test-flow/attempt-state";
 
 const subscribe = () => () => {};
@@ -84,7 +86,13 @@ function Presentation({ api, slug, title, headingId, url, href, demo, close }: {
         setStarting(true);
         setFailed(false);
         try {
-          client.setQueryData(key, await api.startRun(slug));
+          const started = await api.startRun(slug);
+          client.setQueryData(key, started);
+          const resultsKey = testResultsQueryKey(slug);
+          await client.cancelQueries({ queryKey: resultsKey });
+          client.setQueryData(resultsKey, {
+            id: slug, title: started.test.title, demo: false, status: "running", deadlineMs: started.deadlineMs,
+          } satisfies TestResults);
           setNow(Date.now());
         } catch {
           setFailed(true);

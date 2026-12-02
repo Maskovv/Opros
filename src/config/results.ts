@@ -7,3 +7,7 @@ export const RADAR_MIN_CATEGORIES = 3;
 export function testResultsPath(id: string) {
   return `${ADMIN_TESTS_PATH}/${encodeURIComponent(id)}/results`;
 }
+
+export function testResultsQueryKey(id: string) {
+  return ["admin", "test-results", id] as const;
+}
