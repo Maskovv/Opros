@@ -3,12 +3,16 @@ import { ApiError } from "../api/client";
 import { MOCK_CONSENT_VERSION } from "../config/auth";
 import { MIN_TEST_DURATION_MINUTES } from "../config/limits";
 import { DEMO_TEST_SLUG } from "../config/test-flow";
+import { DEMO_RESULTS_ID } from "../config/results";
 import { testFlowText } from "../content/test-flow";
 import { createRespondentCode, isRespondentCode } from "../lib/respondent-code";
+import { aggregateQuestion } from "../lib/result-distribution";
+import { testResultsSchema } from "../schemas/results";
 import { isValidTestAnswer, testSubmissionSchema, validateBlockAnswers } from "../schemas/test-flow";
 import type { TestBuilderApi } from "../types/test-builder";
 import type { SessionResponse } from "../types/auth";
 import type { PublicTest, RespondentResult, TestFlowApi, TestRun } from "../types/test-flow";
+import { demoResults } from "./demo-results";
 
 const demoTest: PublicTest = {
   slug: DEMO_TEST_SLUG, title: testFlowText.demoTitle, durationMinutes: MIN_TEST_DURATION_MINUTES,
@@ -49,12 +53,15 @@ export function createMockTestFlow(
     if (user.role !== "admin") throw new ApiError("FORBIDDEN", 403);
   }
 
-  async function readTest(slug: string): Promise<PublicTest | null> {
-    if (slug === DEMO_TEST_SLUG) return structuredClone(demoTest);
+  async function readTest(slug: string) {
+    if (slug === DEMO_TEST_SLUG) return { test: structuredClone(demoTest), showWordCloud: false };
     if (!builder) return null;
     try {
       const saved = await builder.get(slug);
-      return { slug: saved.id, title: saved.title, durationMinutes: saved.durationMinutes, blocks: saved.blocks };
+      return {
+        test: { slug: saved.id, title: saved.title, durationMinutes: saved.durationMinutes, blocks: saved.blocks },
+        showWordCloud: saved.showWordCloud,
+      };
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) return null;
       throw error;
@@ -64,20 +71,46 @@ export function createMockTestFlow(
   return {
     async getTest(slug) {
       const run = latestRuns.get(slug);
-      return run && Date.now() < run.deadlineMs ? structuredClone(run.test) : readTest(slug);
+      return run && Date.now() < run.deadlineMs ? structuredClone(run.test) : (await readTest(slug))?.test ?? null;
     },
     async getRun(slug) {
       await requireSession();
       return structuredClone(latestRuns.get(slug) ?? null);
     },
+    async getResults(id) {
+      await requireAdmin();
+      if (id === DEMO_RESULTS_ID) return testResultsSchema.parse(demoResults);
+      const saved = await readTest(id);
+      if (!saved) return null;
+      const run = latestRuns.get(id);
+      const header = { id, title: run?.test.title ?? saved.test.title, demo: false };
+      if (!run) return testResultsSchema.parse({ ...header, status: "not_started" });
+      if (Date.now() < run.deadlineMs) {
+        return testResultsSchema.parse({ ...header, status: "running", deadlineMs: run.deadlineMs });
+      }
+      const submitted = Array.from(responses.values()).filter(({ runId }) => runId === run.id);
+      const answers = submitted.map((response) => response.answers);
+      return testResultsSchema.parse({
+        ...header,
+        status: "finished",
+        submitted: submitted.length,
+        blocks: run.test.blocks.map(({ id, questions }) => ({
+          id, questions: questions.map((question) => aggregateQuestion(id, question, answers)),
+        })),
+        showWordCloud: run.showWordCloud,
+        words: [],
+        codes: submitted.map(({ code }) => code),
+      });
+    },
     async startRun(slug) {
       await requireAdmin();
-      const test = await readTest(slug);
-      if (!test) throw new ApiError("TEST_NOT_FOUND", 404);
+      const snapshot = await readTest(slug);
+      if (!snapshot) throw new ApiError("TEST_NOT_FOUND", 404);
       const now = Date.now();
       const previous = latestRuns.get(slug);
       if (previous && now < previous.deadlineMs) return structuredClone(previous);
-      const run = { id: createId(), slug, startedAtMs: now, deadlineMs: now + test.durationMinutes * 60_000, test };
+      const run = { id: createId(), slug, startedAtMs: now,
+        deadlineMs: now + snapshot.test.durationMinutes * 60_000, ...snapshot };
       latestRuns.set(slug, run);
       return structuredClone(run);
     },

@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { createMockTestFlow } from "../mocks/test-flow";
 import { createMockTestBuilder } from "../mocks/test-builder";
 import { DEMO_TEST_SLUG } from "../config/test-flow";
+import { DEMO_RESULTS_ID } from "../config/results";
 import { MOCK_CONSENT_VERSION } from "../config/auth";
 import type { TestFlowApi, TestSubmission } from "../types/test-flow";
 import type { Role } from "../types/auth";
@@ -197,5 +198,48 @@ test("usesFrozenTitleDurationAndQuestionsUntilTheNextRun", async () => {
   vi.setSystemTime(run.deadlineMs);
   expect((await api.startRun(saved.id)).test).toMatchObject({
     title: "Новый черновик", durationMinutes: 10, blocks: [blocks[0]],
+  });
+});
+
+test("results require an administrator and include a separate example", async () => {
+  const getSession = vi.fn().mockResolvedValue(null);
+  const api = createMockTestFlow(null, getSession);
+  await expect(api.getResults(DEMO_RESULTS_ID)).rejects.toMatchObject({ status: 401 });
+  getSession.mockResolvedValue(session("user"));
+  await expect(api.getResults(DEMO_RESULTS_ID)).rejects.toMatchObject({ status: 403 });
+  getSession.mockResolvedValue(session("admin"));
+  await expect(api.getResults("missing")).resolves.toBeNull();
+  await expect(api.getResults(DEMO_RESULTS_ID)).resolves.toMatchObject({
+    status: "finished", demo: true, submitted: 17, showWordCloud: true, codes: [],
+    words: expect.arrayContaining([{ word: "практика", count: 11 }]),
+  });
+  await expect(api.getResults(DEMO_TEST_SLUG)).resolves.toMatchObject({ status: "not_started", demo: false });
+});
+
+test("results freeze settings and isolate runs, including sends accepted after the deadline", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const builder = createMockTestBuilder();
+  const api = createMockTestFlow(builder, adminSession, () => "R-AAAAAA");
+  const example = (await api.getTest(DEMO_TEST_SLUG))!;
+  const blocks = example.blocks.map((block) => ({ ...block, id: crypto.randomUUID() }));
+  const draft = { title: "Тест результатов", durationMinutes: 5, showWordCloud: true, blocks };
+  const saved = await builder.create(draft);
+  const run = await api.startRun(saved.id);
+  const attempt = await attemptInput(api, run.id);
+  await builder.update(saved.id, { ...draft, title: "Новая версия", showWordCloud: false });
+  await expect(api.getResults(saved.id)).resolves.toMatchObject({ status: "running", title: draft.title, deadlineMs: run.deadlineMs });
+  vi.setSystemTime(run.deadlineMs);
+  await expect(api.getResults(saved.id)).resolves.toMatchObject({ status: "finished", submitted: 0, showWordCloud: true });
+  await api.submit({ ...attempt, slug: saved.id });
+  const results = await api.getResults(saved.id);
+  expect(results).toMatchObject({ status: "finished", submitted: 1, title: draft.title, codes: ["R-AAAAAA"], words: [] });
+  if (results?.status !== "finished") throw new Error("Missing finished results");
+  expect(results.blocks[0].questions[0]).toMatchObject({
+    skipped: 1, categories: [{ count: 0, percent: 0 }, { count: 1, percent: 100 }],
+  });
+  const next = await api.startRun(saved.id);
+  vi.setSystemTime(next.deadlineMs);
+  await expect(api.getResults(saved.id)).resolves.toMatchObject({
+    status: "finished", submitted: 0, title: "Новая версия", showWordCloud: false, codes: [],
   });
 });
