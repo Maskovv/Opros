@@ -1,6 +1,7 @@
 import type { AuthApi } from "../api/auth";
 import { ApiError } from "../api/client";
 import { MOCK_CONSENT_VERSION } from "../config/auth";
+import { createBrowserUuid } from "../lib/browser-uuid";
 import { loginRequestSchema, registerRequestSchema, registerResponseSchema, sessionResponseSchema } from "../schemas/auth";
 import type { SessionResponse } from "../types/auth";
 
@@ -34,7 +35,7 @@ export function createMockAuth(delay = 250): AuthApi {
       if (consentVersion !== MOCK_CONSENT_VERSION) throw new ApiError("CONSENT_VERSION_INVALID", 400, ["consentVersion"]);
       const key = email.toLowerCase();
       if (accounts.has(key)) throw new ApiError("EMAIL_ALREADY_EXISTS", 409, ["email"]);
-      const user = { id: crypto.randomUUID(), role: "user" as const };
+      const user = { id: createBrowserUuid(), role: "user" as const };
       accounts.set(key, { user, password });
       session = { user };
       return registerResponseSchema.parse(session);

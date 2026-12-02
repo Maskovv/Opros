@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { MOCK_CONSENT_VERSION } from "../config/auth";
 import { createMockAuth, mockAccounts } from "./auth";
 
@@ -9,6 +9,18 @@ it.each(mockAccounts)("starts and ends a session for role $role", async ({ email
   await expect(api.me()).resolves.toMatchObject({ user: { role } });
   await expect(api.logout()).resolves.toBeUndefined();
   await expect(api.me()).rejects.toMatchObject({ status: 401 });
+});
+
+it("registers on a local HTTP origin without randomUUID", async () => {
+  vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
+  try {
+    const api = createMockAuth(0);
+    await expect(api.register({
+      email: "phone@webtest.example", password: "mockPass", consent: true, consentVersion: MOCK_CONSENT_VERSION,
+    })).resolves.toMatchObject({ user: { id: expect.stringMatching(/^[a-f0-9-]{36}$/u), role: "user" } });
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 it("returns contract errors and registers users only", async () => {

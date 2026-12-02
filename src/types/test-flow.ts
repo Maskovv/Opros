@@ -1,0 +1,27 @@
+import type { z } from "zod";
+import type { testAnswerSchema, testSubmissionSchema } from "../schemas/test-flow";
+import type { TestBlock, TestDraft } from "./test-builder";
+
+export interface PublicTest extends Pick<TestDraft, "title" | "durationMinutes"> {
+  slug: string;
+  blocks: TestBlock[];
+}
+
+export type TestAnswer = z.infer<typeof testAnswerSchema>;
+export type TestSubmission = z.infer<typeof testSubmissionSchema>;
+export type RespondentResult = { code: string; test: PublicTest; answers: TestAnswer[] };
+export type TestRun = { id: string; slug: string; startedAtMs: number; deadlineMs: number; test: PublicTest };
+export type TestAttempt = { id: string; run: TestRun };
+export type RecentRespondent = { runId: string; testTitle: string; code: string };
+
+export interface TestFlowApi {
+  getTest(slug: string): Promise<PublicTest | null>;
+  getRun(slug: string): Promise<TestRun | null>;
+  startRun(slug: string): Promise<TestRun>;
+  beginAttempt(runId: string, consent: true, consentVersion: string): Promise<TestAttempt>;
+  submit(input: TestSubmission): Promise<void>;
+  hasReceipt(): boolean;
+  clearReceipt(): void;
+  findRespondent(code: string): Promise<RespondentResult | null>;
+  listRecentRespondentCodes(): Promise<RecentRespondent[]>;
+}

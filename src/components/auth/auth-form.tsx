@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRef } from "react";
+import { useId, useRef } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { authApi } from "../../api/auth";
 import { ApiError } from "../../api/client";
@@ -12,18 +12,27 @@ import { authText } from "../../content/auth";
 import { legal } from "../../content/legal";
 import { loginRequestSchema, registerRequestSchema } from "../../schemas/auth";
 import { submitRegistration } from "./register-submission";
-import { roleHome } from "./route-access";
+import { authenticatedHome, authPagePath } from "./route-access";
 import { replaceSession } from "./session";
 
 type Fields = { email: string; password: string; consent: boolean };
+type AuthFormProps = { mode: "login" | "register"; next?: string };
 
-export function AuthForm({ mode }: { mode: "login" | "register" }) {
+export function AuthForm(props: AuthFormProps) {
+  const pathname = usePathname();
+  if (pathname !== (props.mode === "login" ? "/login" : "/register")) return null;
+  return <AuthFields {...props} />;
+}
+
+function AuthFields({ mode, next }: AuthFormProps) {
   const registration = mode === "register";
   const consentVersion = useAuthMocks ? MOCK_CONSENT_VERSION : legal.approvedVersion;
   const available = !registration || Boolean(consentVersion.trim());
   const router = useRouter();
   const client = useQueryClient();
   const inFlight = useRef(false);
+  const emailId = useId();
+  const passwordId = useId();
   const { register, handleSubmit, control, setError, clearErrors, formState } = useForm<Fields>({
     defaultValues: { email: "", password: "", consent: false },
   });
@@ -49,7 +58,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         ? await submitRegistration(fields, consentVersion, authApi.register)
         : await authApi.login(credentials);
       await replaceSession(client, session);
-      router.replace(roleHome(session.user.role));
+      router.replace(authenticatedHome(session.user.role, next));
     } catch (error) {
       const code = error instanceof ApiError ? error.code : undefined;
       if (code === "EMAIL_ALREADY_EXISTS") {
@@ -74,21 +83,21 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   return (
     <section className="panel">
       <h1>{registration ? authText.register : authText.login}</h1>
-      <form noValidate className="form" onSubmit={(event) => { void handleSubmit(submit)(event); }}>
+      <form method="post" noValidate className="form" onSubmit={(event) => { void handleSubmit(submit)(event); }}>
         <div className="field">
-          <label htmlFor="email">{authText.email}</label>
-          <input id="email" type="email" autoComplete="email" required aria-invalid={Boolean(errors.email)}
-            aria-describedby={errors.email ? "email-error" : undefined} {...register("email")} />
-          {errors.email && <p id="email-error" className="error" role="alert">{errors.email.message}</p>}
+          <label htmlFor={emailId}>{authText.email}</label>
+          <input id={emailId} type="email" autoComplete="email" required aria-invalid={Boolean(errors.email)}
+            aria-describedby={errors.email ? `${emailId}-error` : undefined} {...register("email")} />
+          {errors.email && <p id={`${emailId}-error`} className="error" role="alert">{errors.email.message}</p>}
         </div>
         <div className="field">
-          <label htmlFor="password">{authText.password}</label>
-          <input id="password" type="password" autoComplete={registration ? "new-password" : "current-password"}
+          <label htmlFor={passwordId}>{authText.password}</label>
+          <input id={passwordId} type="password" autoComplete={registration ? "new-password" : "current-password"}
             required aria-invalid={Boolean(errors.password)}
-            aria-describedby={[registration && "password-hint", errors.password && "password-error"].filter(Boolean).join(" ") || undefined}
+            aria-describedby={[registration && `${passwordId}-hint`, errors.password && `${passwordId}-error`].filter(Boolean).join(" ") || undefined}
             {...register("password")} />
-          {registration && <p id="password-hint" className="support">{authText.passwordHint}</p>}
-          {errors.password && <p id="password-error" className="error" role="alert">{errors.password.message}</p>}
+          {registration && <p id={`${passwordId}-hint`} className="support">{authText.passwordHint}</p>}
+          {errors.password && <p id={`${passwordId}-error`} className="error" role="alert">{errors.password.message}</p>}
         </div>
         {registration && (
           <div className="legal-notice">
@@ -109,7 +118,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           {isSubmitting ? authText.pending : registration ? authText.signUp : authText.signIn}
         </button>
       </form>
-      <Link className="alternate" href={registration ? "/login" : "/register"}>
+      <Link className="alternate" href={authPagePath(registration ? "/login" : "/register", next)}>
         {registration ? authText.signIn : authText.signUp}
       </Link>
     </section>

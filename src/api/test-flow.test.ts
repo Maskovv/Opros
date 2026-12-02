@@ -1,0 +1,201 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { createMockTestFlow } from "../mocks/test-flow";
+import { createMockTestBuilder } from "../mocks/test-builder";
+import { DEMO_TEST_SLUG } from "../config/test-flow";
+import { MOCK_CONSENT_VERSION } from "../config/auth";
+import type { TestFlowApi, TestSubmission } from "../types/test-flow";
+import type { Role } from "../types/auth";
+
+const session = (role: Role) => ({ user: { role, id: role } });
+const adminSession = async () => session("admin");
+
+const input: TestSubmission = {
+  slug: DEMO_TEST_SLUG, runId: "run", attemptId: "first", consent: true, consentVersion: MOCK_CONSENT_VERSION,
+  reason: "expired", answers: [],
+};
+
+afterEach(() => vi.useRealTimers());
+
+async function attemptInput(api: TestFlowApi, runId: string) {
+  const attempt = await api.beginAttempt(runId, true, MOCK_CONSENT_VERSION);
+  return { ...input, runId, attemptId: attempt.id };
+}
+
+test("allowsEmptyExpiredAttempt and recordsOneCodeForRepeatedAttempt", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const api = createMockTestFlow(null, adminSession);
+  await expect(api.getTest(DEMO_TEST_SLUG)).resolves.toMatchObject({ slug: DEMO_TEST_SLUG });
+  await expect(api.getTest("missing")).resolves.toBeNull();
+  const run = await api.startRun(DEMO_TEST_SLUG);
+  const submission = await attemptInput(api, run.id);
+  vi.setSystemTime(run.deadlineMs);
+  await Promise.all([api.submit(submission), api.submit(submission)]);
+  const recent = await api.listRecentRespondentCodes();
+  expect(recent).toHaveLength(1);
+  expect(recent[0].code).toMatch(/^R-[A-HJKMNP-Z2-9]{6}$/);
+  expect(api.hasReceipt()).toBe(true);
+  api.clearReceipt();
+  expect(api.hasReceipt()).toBe(false);
+  await expect(api.findRespondent(recent[0].code)).resolves.toMatchObject({ answers: [] });
+  await expect(api.findRespondent("R-AAAAA")).resolves.toBeNull();
+});
+
+test("rejects unknown answers, outdated consent and incomplete manual attempts", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const api = createMockTestFlow(null, adminSession);
+  const run = await api.startRun(DEMO_TEST_SLUG);
+  await expect(api.beginAttempt(run.id, false as never, MOCK_CONSENT_VERSION)).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+  const submission = await attemptInput(api, run.id);
+  await expect(api.submit({ ...submission, consentVersion: "old" })).rejects.toMatchObject({ code: "CONSENT_VERSION_INVALID" });
+  await expect(api.submit({ ...submission, reason: "manual" })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+  vi.setSystemTime(run.deadlineMs);
+  await expect(api.submit({
+    ...submission, answers: [{ blockId: "unknown", questionId: "unknown", type: "open", value: "Ответ" }],
+  })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+});
+
+test("regenerates the respondent code after a collision", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const generate = vi.fn().mockReturnValueOnce("R-AAAAAA").mockReturnValueOnce("R-AAAAAA").mockReturnValueOnce("R-BBBBBB");
+  const api = createMockTestFlow(null, adminSession, generate);
+  const run = await api.startRun(DEMO_TEST_SLUG);
+  const first = await attemptInput(api, run.id);
+  const second = await attemptInput(api, run.id);
+  vi.setSystemTime(run.deadlineMs);
+  await api.submit(first);
+  await api.submit(second);
+  expect(await api.listRecentRespondentCodes()).toEqual([
+    expect.objectContaining({ code: "R-BBBBBB" }), expect.objectContaining({ code: "R-AAAAAA" }),
+  ]);
+  expect(generate).toHaveBeenCalledTimes(3);
+});
+
+test("startsOnlyForAdmin", async () => {
+  const guest = createMockTestFlow(null, async () => null);
+  const user = createMockTestFlow(null, async () => session("user"));
+  await expect(guest.startRun(DEMO_TEST_SLUG)).rejects.toMatchObject({ status: 401 });
+  await expect(user.startRun(DEMO_TEST_SLUG)).rejects.toMatchObject({ status: 403 });
+  await expect(createMockTestFlow(null, adminSession).startRun(DEMO_TEST_SLUG)).resolves.toMatchObject({ slug: DEMO_TEST_SLUG });
+});
+
+test("reusesActiveRunUntilDeadline", async () => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+  try {
+    const api = createMockTestFlow(null, adminSession);
+    await expect(api.getRun(DEMO_TEST_SLUG)).resolves.toBeNull();
+    const [run, duplicate] = await Promise.all([api.startRun(DEMO_TEST_SLUG), api.startRun(DEMO_TEST_SLUG)]);
+    expect(duplicate).toEqual(run);
+    expect(run.deadlineMs).toBe(301_000);
+    clock.mockReturnValue(run.deadlineMs);
+    const next = await api.startRun(DEMO_TEST_SLUG);
+    expect(next.id).not.toBe(run.id);
+    expect(next.startedAtMs).toBe(run.deadlineMs);
+    await expect(api.getRun(DEMO_TEST_SLUG)).resolves.toEqual(next);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+test("cannotSubmitWithoutSessionOrRun and lateJoinUsesExistingDeadline", async () => {
+  const getSession = vi.fn().mockResolvedValue(session("admin"));
+  const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+  try {
+    const api = createMockTestFlow(null, getSession);
+    await expect(api.beginAttempt("missing", true, MOCK_CONSENT_VERSION)).rejects.toMatchObject({ status: 404 });
+    const run = await api.startRun(DEMO_TEST_SLUG);
+    clock.mockReturnValue(61_000);
+    const attempt = await api.beginAttempt(run.id, true, MOCK_CONSENT_VERSION);
+    expect(attempt.run.deadlineMs).toBe(301_000);
+    await expect(api.submit({ ...input, attemptId: attempt.id, runId: run.id })).rejects.toMatchObject({ status: 409 });
+    clock.mockReturnValue(run.deadlineMs);
+    getSession.mockResolvedValue(null);
+    await expect(api.submit({ ...input, attemptId: attempt.id, runId: run.id })).rejects.toMatchObject({ status: 401 });
+    getSession.mockResolvedValue(session("user"));
+    await expect(api.submit({ ...input, attemptId: attempt.id, runId: run.id })).rejects.toMatchObject({ status: 403 });
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+test("doesNotRebindAttemptToNewRun", async () => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+  try {
+    const api = createMockTestFlow(null, adminSession);
+    const run = await api.startRun(DEMO_TEST_SLUG);
+    const attempt = await api.beginAttempt(run.id, true, MOCK_CONSENT_VERSION);
+    clock.mockReturnValue(run.deadlineMs);
+    const next = await api.startRun(DEMO_TEST_SLUG);
+    await expect(api.submit({ ...input, attemptId: attempt.id, runId: next.id })).rejects.toMatchObject({ status: 404 });
+    await expect(api.submit({ ...input, attemptId: attempt.id, runId: run.id, reason: "manual" })).rejects.toMatchObject({ status: 409 });
+    await expect(api.submit({ ...input, attemptId: attempt.id, runId: run.id })).resolves.toBeUndefined();
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+test("listsOnlyCurrentRunCodesForAdmin", async () => {
+  const getSession = vi.fn().mockResolvedValue(session("admin"));
+  const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+  try {
+    const generate = vi.fn().mockReturnValueOnce("R-AAAAAA").mockReturnValueOnce("R-BBBBBB");
+    const api = createMockTestFlow(null, getSession, generate);
+    const first = await api.startRun(DEMO_TEST_SLUG);
+    const firstAttempt = await api.beginAttempt(first.id, true, MOCK_CONSENT_VERSION);
+    clock.mockReturnValue(first.deadlineMs);
+    await api.submit({ ...input, attemptId: firstAttempt.id, runId: first.id });
+    const next = await api.startRun(DEMO_TEST_SLUG);
+    expect(await api.listRecentRespondentCodes()).toEqual([]);
+    const nextAttempt = await api.beginAttempt(next.id, true, MOCK_CONSENT_VERSION);
+    clock.mockReturnValue(next.deadlineMs);
+    await api.submit({ ...input, attemptId: nextAttempt.id, runId: next.id });
+    expect(await api.listRecentRespondentCodes()).toEqual([expect.objectContaining({ code: "R-BBBBBB", runId: next.id })]);
+    await expect(api.findRespondent("R-AAAAAA")).resolves.toMatchObject({ code: "R-AAAAAA" });
+    getSession.mockResolvedValue(session("user"));
+    await expect(api.listRecentRespondentCodes()).rejects.toMatchObject({ status: 403 });
+    await expect(api.findRespondent("R-AAAAAA")).rejects.toMatchObject({ status: 403 });
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+test("acceptsManualSubmissionReceivedBeforeDeadlineWhenSessionCheckTakesLonger", async () => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+  const getSession = vi.fn().mockResolvedValue(session("admin"));
+  try {
+    const api = createMockTestFlow(null, getSession);
+    const run = await api.startRun(DEMO_TEST_SLUG);
+    const submission = await attemptInput(api, run.id);
+    const [first, second] = run.test.blocks;
+    const answers: TestSubmission["answers"] = [
+      { blockId: first.id, questionId: first.questions[0].id, type: "open", value: "Ответ" },
+      { blockId: first.id, questionId: first.questions[1].id, type: "rating", value: 5 },
+      { blockId: second.id, questionId: second.questions[0].id, type: "yes_no", value: "yes" },
+    ];
+    clock.mockReturnValue(run.deadlineMs - 1);
+    getSession.mockImplementationOnce(async () => {
+      clock.mockReturnValue(run.deadlineMs + 250);
+      return session("admin");
+    });
+    await expect(api.submit({ ...submission, reason: "manual", answers })).resolves.toBeUndefined();
+    expect(await api.listRecentRespondentCodes()).toHaveLength(1);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+test("usesFrozenTitleDurationAndQuestionsUntilTheNextRun", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const builder = createMockTestBuilder();
+  const api = createMockTestFlow(builder, adminSession);
+  const demo = (await api.getTest(DEMO_TEST_SLUG))!;
+  const blocks = demo.blocks.map((block) => ({ ...block, id: crypto.randomUUID() }));
+  const saved = await builder.create({ title: "Версия запуска", durationMinutes: 5, blocks, showWordCloud: false });
+  const run = await api.startRun(saved.id);
+  await builder.update(saved.id, { title: "Новый черновик", durationMinutes: 10, blocks: blocks.slice(0, 1), showWordCloud: false });
+  expect(await api.getTest(saved.id)).toEqual(run.test);
+  expect(await api.startRun(saved.id)).toEqual(run);
+  vi.setSystemTime(run.deadlineMs);
+  expect((await api.startRun(saved.id)).test).toMatchObject({
+    title: "Новый черновик", durationMinutes: 10, blocks: [blocks[0]],
+  });
+});
