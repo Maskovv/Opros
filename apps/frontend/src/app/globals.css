@@ -236,13 +236,14 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px
   gap: 4px;
   min-width: 0;
 }
-.admin-event-editor {
+.admin-event-editor, .admin-question-editor {
   padding: 16px;
   border: 1px solid var(--rule);
   border-radius: var(--radius-card);
   background: var(--admin-surface);
 }
 .admin-event-editor-field { max-inline-size: 480px; }
+.admin-question-editor .admin-question-fields > label:not(.admin-check) { max-inline-size: 320px; }
 .admin-editor input:not([type="checkbox"]), .admin-editor select, .admin-editor textarea,
 .admin-filters input, .admin-filters select {
   display: block;
@@ -255,7 +256,7 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px
   color: var(--ink);
 }
 .admin-editor textarea { min-height: 96px; resize: vertical; }
-.admin-editor input[aria-invalid="true"] { border-color: var(--error); }
+.admin-editor :is(input, textarea)[aria-invalid="true"] { border-color: var(--admin-danger); }
 .admin-editor .admin-check { display: flex; gap: 8px; align-items: center; min-height: 44px; }
 .admin-check input { appearance: auto; width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
 .admin-field-row {

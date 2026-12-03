@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { questionsApi } from "../../api/questions";
 import { adminText as common } from "../../content/admin-events";
 import { questionText as text } from "../../content/questions";
@@ -21,11 +21,13 @@ function toDraft(question: Question) {
 
 export function QuestionBank() {
   const client = useQueryClient();
+  const editorHeading = useId();
   const [filters, setFilters] = useState<QuestionListQuery>({ page: 1 });
   const [editing, setEditing] = useState<{ id?: string; draft: QuestionDraft } | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const query = useQuery({ queryKey: [...questionListKey, filters], queryFn: () => questionsApi.list(filters), retry: false });
+  const questionError = error === text.invalid && !editing?.draft.text.trim() ? error : undefined;
 
   function filter(patch: Partial<QuestionListQuery>) {
     setFilters((current) => ({ ...current, ...patch, page: 1 }));
@@ -64,11 +66,12 @@ export function QuestionBank() {
           <button className="btn-primary" type="button" disabled={Boolean(editing)} onClick={() => edit({ draft: newQuestionDraft() })}>{text.add}</button>
         </div>
       </header>
-      {editing && <form className="admin-editor" method="post" noValidate onSubmit={(event) => void save(event)}>
-        <h2>{editing.id ? text.edit : text.add}</h2>
+      {editing && <form className="admin-editor admin-question-editor" method="post" noValidate
+        aria-labelledby={editorHeading} onSubmit={(event) => void save(event)}>
+        <h2 id={editorHeading}>{editing.id ? text.edit : text.add}</h2>
         <fieldset disabled={pending} className="admin-fieldset">
-          <QuestionEditor draft={editing.draft} onChange={(draft) => setEditing({ ...editing, draft })} />
-          {error && <p role="alert" className="error">{error}</p>}
+          <QuestionEditor draft={editing.draft} textError={questionError} onChange={(draft) => setEditing({ ...editing, draft })} />
+          {error && !questionError && <p role="alert" className="error">{error}</p>}
           <div className="admin-actions"><button className="btn-primary">{pending ? common.saving : common.save}</button>
             <button type="button" className="btn-secondary" onClick={() => edit(null)}>{common.cancel}</button></div>
         </fieldset>
