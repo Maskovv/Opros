@@ -43,5 +43,10 @@ export const testBuilderText = {
   moveUp: (name: string) => `${name} — выше`,
   moveDown: (name: string) => `${name} — ниже`,
   wordCloud: "Показать облако слов в конце теста",
+  wordCloudTitle: "Облако слов",
+  wordCloudPrompt: "Вопрос для облака слов",
+  wordCloudHint: "Участники ответят на этот вопрос после остальных блоков теста.",
+  wordCloudPromptError: "Введите вопрос для облака слов.",
+  wordCloudBlockLimit: "Чтобы добавить облако слов, освободите место для последнего блока.",
   minutes: (duration: number) => `${duration} мин`,
 };

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_QUESTIONS_PER_BLOCK, MAX_TEST_BLOCKS, RATING_SCALE_VALUES } from "../config/limits";
+import { MAX_QUESTIONS_PER_BLOCK, MAX_TEST_BLOCKS, MAX_WORD_CLOUD_WORD_LENGTH, MAX_WORD_CLOUD_WORDS, RATING_SCALE_VALUES } from "../config/limits";
 import { isRespondentCode } from "../lib/respondent-code";
 import type { Question } from "../types/questions";
 import type { PublicTest, TestAnswer } from "../types/test-flow";
@@ -17,19 +17,28 @@ export const testAnswerSchema = z.discriminatedUnion("type", [
   }),
 ]).refine((answer) => answer.type !== "yes_no" || (answer.value === "other") === Boolean(answer.other));
 
+export const wordCloudWordSchema = z.string().trim().max(MAX_WORD_CLOUD_WORD_LENGTH).regex(/^\p{L}+(?:[-‑]\p{L}+)*$/u);
+export const wordCloudWordsSchema = z.array(wordCloudWordSchema).min(1).max(MAX_WORD_CLOUD_WORDS);
+
 export const testSubmissionSchema = z.strictObject({
   slug: text, runId: text, attemptId: text, consent: z.literal(true), consentVersion: text,
-  reason: z.enum(["manual", "expired"]),
+  reason: z.enum(["manual", "expired", "host_finish"]),
   answers: z.array(testAnswerSchema).max(MAX_QUESTIONS_PER_BLOCK * MAX_TEST_BLOCKS),
+  words: wordCloudWordsSchema.optional(),
 }).refine(({ answers }) => new Set(answers.map(({ blockId, questionId }) => JSON.stringify([blockId, questionId]))).size === answers.length);
 
 const publicBlock = z.strictObject({ id: text, questions: z.array(questionSchema).min(1).max(MAX_QUESTIONS_PER_BLOCK) });
 const blocks = z.array(publicBlock).max(MAX_TEST_BLOCKS);
-export const publicTestSchema = z.strictObject({ title: text, slug: text, durationMinutes: testDurationSchema, blocks });
+export const publicTestSchema = z.strictObject({
+  title: text, slug: text, durationMinutes: testDurationSchema, blocks,
+  wordCloud: z.strictObject({ prompt: text }).optional(),
+});
 const snapshotSchema = publicTestSchema.extend({ blocks: blocks.min(1) });
 export const testRunSchema = z.strictObject({
   id: text, slug: text, startedAtMs: z.int().nonnegative(), deadlineMs: z.int().positive(),
   showWordCloud: z.boolean(), test: publicTestSchema,
+  finishRequestedAtMs: z.int().positive().optional(),
+  submissionClosesAtMs: z.int().positive().optional(),
 });
 export const consentRequestSchema = z.strictObject({ consent: z.literal(true), consentVersion: text });
 export const testAttemptSchema = z.strictObject({ id: text, run: testRunSchema.extend({ test: snapshotSchema }) });
@@ -42,7 +51,7 @@ export const respondentResultSchema = z.strictObject({
       label: text, value: z.string(), visibility: z.enum(["email", "phone"]).optional(),
     })),
   })),
-  tests: z.array(z.strictObject({ test: snapshotSchema, answers: z.array(testAnswerSchema) })),
+  tests: z.array(z.strictObject({ test: snapshotSchema, answers: z.array(testAnswerSchema), words: wordCloudWordsSchema.optional() })),
 });
 export const recentRespondentsSchema = z.array(z.strictObject({
   code: respondentCodeSchema, runId: text.nullable(), testTitle: text,

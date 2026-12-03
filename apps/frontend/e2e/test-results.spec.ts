@@ -83,6 +83,8 @@ test("результаты проведённого теста обновляю�
   await block.getByRole("button", { name: "Добавить вопрос «Оцените удобство расписания занятий»", exact: true }).click();
   await block.getByRole("button", { name: "Закрыть выбор вопросов" }).click();
   await page.getByLabel("Показать облако слов в конце теста").check();
+  const prompt = "Какими словами вы опишете встречу?";
+  await page.getByLabel("Вопрос для облака слов").fill(prompt);
   await page.getByRole("button", { name: "Сохранить", exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/tests\/[a-f0-9-]+$/u);
   const editorUrl = page.url();
@@ -102,6 +104,11 @@ test("результаты проведённого теста обновляю�
   await expect(consent).toBeChecked();
   await join.click();
   await page.getByRole("button", { name: "5", exact: true }).click();
+  await page.getByRole("button", { name: "Далее", exact: true }).click();
+  await expect(page.getByText(prompt, { exact: true })).toBeVisible();
+  await page.getByLabel("Слово 1", { exact: true }).fill("Практика");
+  await page.getByRole("button", { name: "Добавить слово", exact: true }).click();
+  await page.getByLabel("Слово 2", { exact: true }).fill("Вдохновение");
   await page.getByRole("button", { name: "Отправить ответы" }).click();
   await expect(page.getByRole("heading", { name: "Спасибо за ответы" })).toBeVisible();
   await page.goBack();
@@ -119,7 +126,9 @@ test("результаты проведённого теста обновляю�
   }
   await expect(dialog).not.toContainText(code);
   await dialog.getByRole("button", { name: "Далее" }).click();
-  await expect(dialog.getByText("Для облака пока нет данных.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Показать как таблицу" }).click();
+  await expect(dialog.getByRole("row", { name: "практика 1" })).toBeVisible();
+  await expect(dialog.getByRole("row", { name: "вдохновение 1" })).toBeVisible();
   await dialog.getByRole("button", { name: "Выйти из показа" }).click();
   await expect(dialog).not.toBeVisible();
 

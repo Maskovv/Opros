@@ -1,6 +1,7 @@
 import { parseBody } from "../api/admin-request";
 import { ApiError } from "../api/client";
 import { validateImportFile, type QuestionsApi } from "../api/questions";
+import { createBrowserUuid } from "../lib/browser-uuid";
 import { importQuestionsConfirmationSchema, importQuestionsPreviewSchema, importQuestionsResultSchema, questionDraftSchema, questionListQuerySchema, questionListSchema, questionSchema } from "../schemas/questions";
 import type { QuestionDraft } from "../types/questions";
 import { compareListEntries, mockDelay, paginate } from "./admin-list";
@@ -13,7 +14,7 @@ const initialQuestions: QuestionDraft[] = [
 
 export function createMockQuestions(delay = 250): QuestionsApi {
   function newQuestion(question: QuestionDraft) {
-    return questionSchema.parse({ ...question, id: crypto.randomUUID() });
+    return questionSchema.parse({ ...question, id: createBrowserUuid() });
   }
   const questions = initialQuestions.map(newQuestion);
   return {

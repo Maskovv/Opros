@@ -17,6 +17,7 @@ export const resultsText = {
   refresh: "Обновить результаты",
   notStarted: "Тест ещё не запускали.",
   waiting: "Результаты появятся после окончания теста.",
+  finishing: "Тест завершается. Принимаем заполненные ответы.",
   empty: "Ответов пока нет.",
   submissions: (count: number) => `Отправок: ${count}`,
   block: (position: number) => `Блок ${position}`,

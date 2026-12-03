@@ -1,3 +1,4 @@
+import { createBrowserUuid } from "../lib/browser-uuid";
 import type { AdminEvent, AdminEventForm } from "../types/admin-events";
 
 export const demoEventSlugs = { open: "city-workshop", closed: "closed-workshop" } as const;
@@ -13,7 +14,7 @@ type Entry = {
 export function createEventStore() {
   const entries = new Map<string, Entry>();
   function add(event: AdminEvent, fields: Fields = [], registrations: Record<string, string>[] = []) {
-    const entry = { event, form: { version: crypto.randomUUID(), fields }, columns: new Map(fields.map(({ key, label }) => [key, label])), registrations };
+    const entry = { event, form: { version: createBrowserUuid(), fields }, columns: new Map(fields.map(({ key, label }) => [key, label])), registrations };
     entries.set(event.id, entry);
     return entry;
   }

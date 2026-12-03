@@ -79,6 +79,24 @@ test("startsOnlyForAdmin", async () => {
   await expect(createMockTestFlow(null, adminSession).startRun(DEMO_TEST_SLUG)).resolves.toMatchObject({ slug: DEMO_TEST_SLUG });
 });
 
+test("finishing closes entry immediately and saves one partial submission before the original deadline", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const api = createMockTestFlow(null, adminSession);
+  const run = await api.startRun(DEMO_TEST_SLUG);
+  const submission = await attemptInput(api, run.id);
+  const late = await attemptInput(api, run.id);
+  vi.setSystemTime(run.deadlineMs - 2000);
+  const finished = await api.finishRun(DEMO_TEST_SLUG, run.id);
+  expect(finished.submissionClosesAtMs).toBe(run.deadlineMs);
+  await expect(api.finishRun(DEMO_TEST_SLUG, run.id)).resolves.toEqual(finished);
+  await expect(api.beginAttempt(run.id, true, MOCK_CONSENT_VERSION)).rejects.toMatchObject({ code: "TEST_CLOSED" });
+  await api.submit({ ...submission, reason: "host_finish" });
+  vi.setSystemTime(run.deadlineMs);
+  await expect(api.submit({ ...submission, reason: "host_finish" })).resolves.toBeUndefined();
+  await expect(api.submit({ ...late, reason: "host_finish" })).rejects.toMatchObject({ code: "TEST_TIME_CONFLICT" });
+  expect(await api.listRecentRespondentCodes()).toHaveLength(1);
+});
+
 test("reusesActiveRunUntilDeadline", async () => {
   const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
   try {

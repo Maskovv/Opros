@@ -10,7 +10,7 @@ export function createAttemptSubmission(submit: (input: TestSubmission) => Promi
   return (input: TestSubmission) => {
     const payload = snapshot ??= structuredClone(input);
     if (request) return request;
-    if (input.reason === "expired") payload.reason = "expired";
+    if (input.reason !== "manual") payload.reason = input.reason;
     return request = Promise.resolve().then(() => submit(payload)).catch((error: unknown) => {
       request = undefined;
       throw error;

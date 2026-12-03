@@ -161,14 +161,28 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px
   padding: 16px;
   text-align: center;
 }
-.test-presentation-body h2 { font-size: clamp(1.5rem, 4vw, 2rem); font-weight: 600; }
-.test-presentation-exit { justify-self: end; }
+.test-presentation-body > :is(h1, h2) { font-size: clamp(1.5rem, 4vw, 2rem); font-weight: 600; }
+.test-qr-content { grid-template-rows: auto 1fr; }
+.test-qr-page .test-qr-content { min-block-size: calc(100dvh - 144px); }
+.test-qr-content:fullscreen { min-block-size: 100dvh; }
+.test-qr-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 16px;
+}
+.test-qr-page .test-qr-toolbar { padding-block-start: 0; }
+.test-qr-page .test-qr-content:fullscreen .test-qr-toolbar { padding-block-start: 16px; }
 .test-presentation-body [role="timer"] { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
 .test-qr-canvas { width: min(100%, 50dvh, 512px); aspect-ratio: 1; image-rendering: pixelated; }
-.test-qr-presentation .test-presentation-body { min-inline-size: 0; overflow-wrap: anywhere; }
-.test-qr-presentation .test-presentation-body h2 { max-inline-size: min(100%, 42rem); }
+.test-qr-content .test-presentation-body { min-inline-size: 0; overflow-wrap: anywhere; }
+.test-qr-content .test-presentation-body > h1 { max-inline-size: min(100%, 42rem); }
+.test-finish-dialog { text-align: start; }
+.test-finish-dialog h2 { font-weight: 600; }
+.test-finish-dialog p { margin-block-start: 8px; }
 .test-qr-actions { justify-content: center; }
-.test-qr-presentation [role="timer"] { font-weight: 600; }
+.test-qr-content [role="timer"] { font-weight: 600; }
 .respondent-form {
   inline-size: min(100%, 360px);
   min-inline-size: 0;

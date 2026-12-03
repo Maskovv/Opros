@@ -9,7 +9,8 @@ import {
 import { adminText as common } from "../../content/admin-events";
 import { questionText } from "../../content/questions";
 import { testBuilderText as text } from "../../content/test-builder";
-import { testDraftSchema, testDurationSchema, testTitleSchema } from "../../schemas/test-builder";
+import { createBrowserUuid } from "../../lib/browser-uuid";
+import { testBuilderEditorDraftSchema, testDurationSchema, testTitleSchema, wordCloudQuestionSchema } from "../../schemas/test-builder";
 import type { Question, QuestionDraft } from "../../types/questions";
 import type { SavedTest, TestBlock, TestDraft } from "../../types/test-builder";
 import { AdminIcon } from "./admin-icon";
@@ -67,7 +68,9 @@ export function TestBuilderEditor({ initial, save }: {
   const titleError = feedback === "invalid" && !testTitleSchema.safeParse(draft.title).success;
   const durationError = feedback === "invalid" && !testDurationSchema.safeParse(draft.durationMinutes).success;
   const blocksError = feedback === "invalid" && (!draft.blocks.length || draft.blocks.some(({ questions }) => !questions.length));
-  const blockAtLimit = draft.blocks.length >= MAX_TEST_BLOCKS;
+  const blockCount = draft.blocks.length + Number(draft.showWordCloud);
+  const blockAtLimit = blockCount >= MAX_TEST_BLOCKS;
+  const wordCloudError = feedback === "invalid" && draft.showWordCloud && !wordCloudQuestionSchema.safeParse(draft.wordCloud).success;
   const busy = pending || adding;
 
   useEffect(() => {
@@ -181,13 +184,14 @@ export function TestBuilderEditor({ initial, save }: {
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || addInFlight.current) return;
-    const result = testDraftSchema.safeParse(draft);
+    const result = testBuilderEditorDraftSchema.safeParse(draft);
     if (!result.success) { setFeedback("invalid"); return; }
     setPending(true);
     setFeedback(null);
     try {
       const saved = await save(result.data);
-      setDraft({ title: saved.title, durationMinutes: saved.durationMinutes, showWordCloud: saved.showWordCloud, blocks: saved.blocks });
+      setDraft({ title: saved.title, durationMinutes: saved.durationMinutes, showWordCloud: saved.showWordCloud,
+        wordCloud: saved.wordCloud, blocks: saved.blocks });
       setFeedback("saved");
     } catch {
       setFeedback("error");
@@ -213,7 +217,7 @@ export function TestBuilderEditor({ initial, save }: {
         <p id={`${prefix}-duration-hint`} className={durationError ? "error" : "support"}>
           {text.durationHint(MIN_TEST_DURATION_MINUTES, MAX_TEST_DURATION_MINUTES)}
         </p>
-        <div className="admin-heading"><h2>{text.blocks}</h2><p className="support">{text.count(draft.blocks.length, MAX_TEST_BLOCKS)}</p></div>
+        <div className="admin-heading"><h2>{text.blocks}</h2><p className="support">{text.count(blockCount, MAX_TEST_BLOCKS)}</p></div>
         {draft.blocks.map((block, index) => {
           const blockName = text.block(index + 1);
           const questionAtLimit = block.questions.length >= MAX_QUESTIONS_PER_BLOCK;
@@ -303,13 +307,33 @@ export function TestBuilderEditor({ initial, save }: {
         <div className="admin-actions">
           <button type="button" className="btn-secondary" disabled={blockAtLimit}
             onClick={() => {
-              const block = { id: crypto.randomUUID(), questions: [] };
-              change((current) => current.blocks.length < MAX_TEST_BLOCKS ? { ...current, blocks: [...current.blocks, block] } : current);
+              const block = { id: createBrowserUuid(), questions: [] };
+              change((current) => current.blocks.length + Number(current.showWordCloud) < MAX_TEST_BLOCKS
+                ? { ...current, blocks: [...current.blocks, block] } : current);
             }}>{text.addBlock}</button>
           {blockAtLimit && <p className="support">{text.blockLimit}</p>}
         </div>
         <label className="admin-check"><input type="checkbox" checked={draft.showWordCloud}
-          onChange={(event) => change((current) => ({ ...current, showWordCloud: event.target.checked }))} />{text.wordCloud}</label>
+          disabled={!draft.showWordCloud && blockAtLimit}
+          aria-describedby={!draft.showWordCloud && blockAtLimit ? `${prefix}-word-cloud-limit` : undefined}
+          onChange={(event) => {
+            const showWordCloud = event.target.checked;
+            change((current) => ({ ...current, showWordCloud, wordCloud: showWordCloud ? { prompt: "" } : undefined }));
+          }} />{text.wordCloud}</label>
+        {(!draft.showWordCloud && blockAtLimit || blockCount > MAX_TEST_BLOCKS) && (
+          <p className="support" id={`${prefix}-word-cloud-limit`}>{text.wordCloudBlockLimit}</p>
+        )}
+        {draft.showWordCloud && <section className="test-builder-block" aria-labelledby={`${prefix}-word-cloud`}>
+          <h3 id={`${prefix}-word-cloud`}>{text.wordCloudTitle}</h3>
+          <label>{text.wordCloudPrompt}<input required value={draft.wordCloud?.prompt ?? ""} aria-invalid={wordCloudError}
+            aria-describedby={wordCloudError ? `${prefix}-word-cloud-hint ${prefix}-word-cloud-error` : `${prefix}-word-cloud-hint`}
+            onChange={(event) => {
+              const prompt = event.target.value;
+              change((current) => ({ ...current, wordCloud: { prompt } }));
+            }} /></label>
+          <p className="support" id={`${prefix}-word-cloud-hint`}>{text.wordCloudHint}</p>
+          {wordCloudError && <p className="error" id={`${prefix}-word-cloud-error`}>{text.wordCloudPromptError}</p>}
+        </section>}
         <div className="admin-actions test-builder-save"><button className="btn-primary">{pending ? common.saving : common.save}</button></div>
       </fieldset>
       {feedback === "invalid" && <p role="alert" className="error">{text.invalid}</p>}

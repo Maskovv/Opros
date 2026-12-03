@@ -29,9 +29,10 @@ function ResultsShell({ title = text.results, children }: { title?: string; chil
 }
 
 function ResultsLoader({ id, api }: { id: string; api: TestFlowApi }) {
-  const query = useQuery({ queryKey: testResultsQueryKey(id), queryFn: () => api.getResults(id), retry: false });
+  const query = useQuery({ queryKey: testResultsQueryKey(id), queryFn: () => api.getResults(id), retry: false,
+    refetchInterval: ({ state }) => state.data?.status === "running" || state.data?.status === "finishing" ? 1000 : false });
   const result = query.data;
-  const deadline = result?.status === "running" ? result.deadlineMs : null;
+  const deadline = result?.status === "running" || result?.status === "finishing" ? result.deadlineMs : null;
   const refetch = query.refetch;
   useEffect(() => {
     if (deadline === null) return;
@@ -48,6 +49,7 @@ function ResultsLoader({ id, api }: { id: string; api: TestFlowApi }) {
       : !result ? <p>{text.missing}</p>
       : result.status === "not_started" ? <p>{text.notStarted}</p>
       : result.status === "running" ? <p role="status">{text.waiting}</p>
+      : result.status === "finishing" ? <p role="status">{text.finishing}</p>
       : <ResultsContent data={result} refreshing={query.isFetching} refresh={() => void refetch()} />}
   </ResultsShell>;
 }

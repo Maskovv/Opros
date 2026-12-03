@@ -6,11 +6,12 @@ import { useParams, usePathname, useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import { testFlowApi } from "../../api/test-flow";
 import { MOCK_CONSENT_VERSION, useAuthMocks } from "../../config/auth";
+import { MAX_WORD_CLOUD_WORD_LENGTH, MAX_WORD_CLOUD_WORDS } from "../../config/limits";
 import { PUBLIC_TEST_PATH, TEST_RECEIPT_PATH } from "../../config/test-flow";
 import { legal } from "../../content/legal";
 import { testFlowText as text } from "../../content/test-flow";
 import { getEmoji } from "../../lib/emoji";
-import { isValidTestAnswer, validateBlockAnswers } from "../../schemas/test-flow";
+import { isValidTestAnswer, validateBlockAnswers, wordCloudWordSchema, wordCloudWordsSchema } from "../../schemas/test-flow";
 import type { Question } from "../../types/questions";
 import type { PublicTest, TestAnswer, TestAttempt as StartedAttempt, TestFlowApi, TestSubmission } from "../../types/test-flow";
 import { common } from "../../content/common";
@@ -66,7 +67,7 @@ function TestStart({ test, api }: { test: PublicTest; api: TestFlowApi }) {
   const joinAfterStart = useEffectEvent((runId: string) => join.mutate(runId));
   const deadline = run.data?.deadlineMs;
   const runId = run.data?.id;
-  const closed = deadline !== undefined && now >= deadline;
+  const closed = run.data?.finishRequestedAtMs !== undefined || (deadline !== undefined && now >= deadline);
 
   useEffect(() => {
     if (attempt) return;
@@ -126,15 +127,26 @@ function TestAttempt({ api, attempt, version }: {
   const router = useRouter();
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<TestAnswer[]>([]);
+  const [wordFields, setWordFields] = useState([""]);
+  const [wordError, setWordError] = useState(false);
   const [invalid, setInvalid] = useState<string[]>([]);
   const [remaining, setRemaining] = useState(() => getRemainingSeconds(deadline, Date.now()));
   const [status, setStatus] = useState<"idle" | "sending" | "error">("idle");
   const [send] = useState(() => createAttemptSubmission(api.submit));
   const active = useRef(false);
+  const hostSendAttempted = useRef(false);
   const progress = useRef<HTMLHeadingElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const block = test.blocks[index];
-  const last = index === test.blocks.length - 1;
+  const wordQuestion = block ? undefined : test.wordCloud;
+  const total = test.blocks.length + Number(Boolean(test.wordCloud));
+  const last = index === total - 1;
+  const run = useQuery({ queryKey: ["test-run", test.slug], queryFn: () => api.getRun(test.slug),
+    retry: false, refetchInterval: 1000, refetchIntervalInBackground: true,
+    refetchOnWindowFocus: "always", enabled: status !== "sending" });
+  const finishing = (run.data?.id === runId && run.data.finishRequestedAtMs !== undefined)
+    || attempt.run.finishRequestedAtMs !== undefined;
+  const finishDeadline = run.data?.id === runId ? run.data.submissionClosesAtMs : undefined;
 
   useEffect(() => {
     active.current = true;
@@ -143,10 +155,16 @@ function TestAttempt({ api, attempt, version }: {
   useEffect(() => { progress.current?.focus(); }, [index]);
 
   async function submit(reason: TestSubmission["reason"]) {
+    if (reason === "host_finish") hostSendAttempted.current = true;
     setStatus("sending");
+    const words = test.wordCloud ? wordFields.flatMap((word) => {
+      const parsed = wordCloudWordSchema.safeParse(word);
+      return parsed.success ? [parsed.data] : [];
+    }) : [];
     try {
       await send({
         slug: test.slug, runId, attemptId: attempt.id, consent: true, consentVersion: version, reason,
+        ...(words.length ? { words } : {}),
         answers: answers.filter((answer) => {
           const question = test.blocks.find(({ id }) => id === answer.blockId)
             ?.questions.find(({ id }) => id === answer.questionId);
@@ -160,9 +178,11 @@ function TestAttempt({ api, attempt, version }: {
   }
 
   const tick = useEffectEvent(() => {
-    const seconds = getRemainingSeconds(deadline, Date.now());
+    const seconds = getRemainingSeconds(finishDeadline ?? deadline, Date.now());
     setRemaining(seconds);
-    if (!seconds && status === "idle") void submit("expired");
+    if (status === "sending") return;
+    if (finishing && !hostSendAttempted.current && seconds > 0) void submit("host_finish");
+    else if (!finishing && !seconds && status === "idle") void submit("expired");
   });
   useEffect(() => {
     const updateClock = () => tick();
@@ -173,9 +193,14 @@ function TestAttempt({ api, attempt, version }: {
       document.removeEventListener("visibilitychange", updateClock);
     };
   }, []);
+  useEffect(() => {
+    if (!finishing) return;
+    const timeout = window.setTimeout(() => tick(), 0);
+    return () => window.clearTimeout(timeout);
+  }, [finishing]);
 
   function update(value: TestAnswer) {
-    if (Date.now() >= deadline) return;
+    if (!block || finishing || Date.now() >= deadline) return;
     setAnswers((current) => [
       ...current.filter((item) => item.blockId !== value.blockId || item.questionId !== value.questionId),
       value,
@@ -188,11 +213,22 @@ function TestAttempt({ api, attempt, version }: {
   function advance(event: FormEvent) {
     event.preventDefault();
     if (status !== "idle") return;
+    if (finishing) {
+      void submit("host_finish");
+      return;
+    }
     if (Date.now() >= deadline) {
       setRemaining(0);
       void submit("expired");
       return;
     }
+    if (wordQuestion) {
+      const parsed = wordCloudWordsSchema.safeParse(wordFields.filter((word) => word.trim()));
+      setWordError(!parsed.success);
+      if (parsed.success) void submit("manual");
+      return;
+    }
+    if (!block) return;
     const errors = validateBlockAnswers(test, block.id, answers);
     setInvalid(errors);
     if (errors.length) {
@@ -206,23 +242,39 @@ function TestAttempt({ api, attempt, version }: {
   return <section className="panel test-flow-panel">
     <h1>{test.title}</h1>
     <div className="test-flow-progress">
-      <h2 ref={progress} tabIndex={-1}>{text.block(index + 1, test.blocks.length)}</h2>
+      <h2 ref={progress} tabIndex={-1}>{wordQuestion ? text.wordsTitle : text.block(index + 1, total)}</h2>
       <span role="timer" className={remaining < 60 ? "error" : "support"}>{text.remaining} {clock}</span>
     </div>
     <form ref={form} className="form" noValidate onSubmit={advance}>
-      <fieldset className="test-flow-fields" disabled={status !== "idle" || remaining === 0}>
-        {block.questions.map((question) => <QuestionField key={question.id} question={question} blockId={block.id}
+      <fieldset className="test-flow-fields" disabled={status !== "idle" || remaining === 0 || finishing}>
+        {block?.questions.map((question) => <QuestionField key={question.id} question={question} blockId={block.id}
           answer={answers.find((answer) => answer.blockId === block.id && answer.questionId === question.id)}
           invalid={invalid.includes(question.id)} change={update} />)}
+        {wordQuestion && <fieldset className="field" aria-describedby="word-cloud-hint">
+          <legend>{wordQuestion.prompt}</legend>
+          <p className="support" id="word-cloud-hint">{text.wordHint(MAX_WORD_CLOUD_WORDS, MAX_WORD_CLOUD_WORD_LENGTH)}</p>
+          {wordFields.map((word, position) => <label key={position} className="field">
+            {text.wordLabel(position + 1)}
+            <input type="text" maxLength={MAX_WORD_CLOUD_WORD_LENGTH} value={word} autoComplete="off"
+              aria-invalid={wordError && !wordCloudWordSchema.safeParse(word).success}
+              onChange={(event) => {
+                setWordFields((fields) => fields.map((value, index) => index === position ? event.target.value : value));
+                setWordError(false);
+              }} />
+          </label>)}
+          {wordFields.length < MAX_WORD_CLOUD_WORDS && <button type="button" className="btn-secondary"
+            onClick={() => setWordFields((fields) => [...fields, ""])}>{text.addWord}</button>}
+          {wordError && <p className="error" role="alert">{text.wordError}</p>}
+        </fieldset>}
       </fieldset>
       {remaining === 0 && <p role="status">{text.expired}</p>}
       {status === "error" && <p role="alert" className="error">{text.sendFailure}</p>}
       <div className="test-flow-actions">
-        {index > 0 && status === "idle" && remaining > 0 && <button type="button" className="btn-secondary"
+        {index > 0 && status === "idle" && remaining > 0 && !finishing && <button type="button" className="btn-secondary"
           onClick={() => { setInvalid([]); setIndex(index - 1); }}>{text.back}</button>}
         {status === "error" ? <button type="button" className="btn-primary"
-          onClick={() => void submit(Date.now() >= deadline ? "expired" : "manual")}>{text.retry}</button>
-          : <button type="submit" className="btn-primary" disabled={status === "sending" || remaining === 0}>
+          onClick={() => void submit(finishing ? "host_finish" : Date.now() >= deadline ? "expired" : "manual")}>{text.retry}</button>
+          : <button type="submit" className="btn-primary" disabled={status === "sending" || remaining === 0 || finishing}>
             {status === "sending" ? text.sending : last ? text.submit : text.next}
           </button>}
       </div>

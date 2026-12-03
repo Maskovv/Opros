@@ -1,3 +1,4 @@
+import { createBrowserUuid } from "../../lib/browser-uuid";
 import type { AdminEventForm } from "../../types/admin-events";
 
 type Field = AdminEventForm["fields"][number];
@@ -11,5 +12,5 @@ export function moveField(fields: Field[], from: number, to: number) {
 }
 
 export function nextField(): Field {
-  return { key: `field-${crypto.randomUUID()}`, label: "", type: "text", required: false };
+  return { key: `field-${createBrowserUuid()}`, label: "", type: "text", required: false };
 }

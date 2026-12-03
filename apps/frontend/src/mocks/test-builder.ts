@@ -1,5 +1,6 @@
 import { parseBody } from "../api/admin-request";
 import { ApiError } from "../api/client";
+import { createBrowserUuid } from "../lib/browser-uuid";
 import { savedTestSchema } from "../schemas/test-builder";
 import type { SavedTest, TestBuilderApi, TestDraft } from "../types/test-builder";
 
@@ -22,7 +23,7 @@ export function createMockTestBuilder(): TestBuilderApi {
   return {
     async list() { return Array.from(tests.values(), (test) => structuredClone(test)); },
     async get(id) { return structuredClone(read(id)); },
-    async create(input) { return save(crypto.randomUUID(), input); },
+    async create(input) { return save(createBrowserUuid(), input); },
     async update(id, input) {
       read(id);
       return save(id, input);
