@@ -83,7 +83,7 @@ export function EventList() {
       {query.isError && <div><p role="alert">{text.failure}</p><button className="btn-secondary" onClick={() => void query.refetch()}>{text.retry}</button></div>}
       {query.data && <>
         {!query.data.items.length ? <p>{text.empty}</p> : (
-          <div className="admin-event-table-container"><table className="admin-table admin-event-table" role="table" aria-label={text.events}>
+          <div className="admin-responsive-table-container"><table className="admin-table admin-responsive-table admin-event-table" role="table" aria-label={text.events}>
             <thead role="rowgroup"><tr role="row">
               <th role="columnheader" scope="col">{text.eventTitle}</th>
               <th role="columnheader" scope="col">{text.registrationStatus}</th>
@@ -95,14 +95,14 @@ export function EventList() {
                 <EventPublicLink href={`/e/${event.slug}`} />
               </th>
               <td role="cell">
-                <span className="admin-event-cell-label" aria-hidden="true">{text.registrationStatus}</span>
+                <span className="admin-responsive-cell-label" aria-hidden="true">{text.registrationStatus}</span>
                 <div className="admin-event-meta">
                 <span className={`admin-event-status admin-event-status-${event.registrationStatus}`}>{text[event.registrationStatus]}</span>
                 <button className="btn-secondary btn-quiet" type="button" disabled={Boolean(pending || editing)}
                   onClick={() => setEditing(event)}>{text.edit}</button>
               </div></td>
               <td role="cell">
-                <span className="admin-event-cell-label" aria-hidden="true">{text.actions}</span>
+                <span className="admin-responsive-cell-label" aria-hidden="true">{text.actions}</span>
                 <div className="admin-actions admin-event-actions">
                 <Link className="btn-secondary" href={`/admin/events/${event.id}/form`}>{text.editor}</Link>
                 <button className="btn-secondary btn-quiet" type="button" disabled={Boolean(pending || editing)} onClick={() => void act(event, "status")}>
