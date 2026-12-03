@@ -97,16 +97,19 @@
 | `GET /api/admin/tests/{id}` | Без тела | `200`, сохранённый тест |
 | `PUT /api/admin/tests/{id}` | Черновик теста | `200`, сохранённый тест |
 | `POST /api/admin/tests/{slug}/runs` | Без тела | `201`, текущий или новый запуск |
+| `POST /api/admin/tests/{slug}/runs/{runId}/finish` | Без тела, роль `admin` | `200`, состояние указанного запуска, повтор возвращает установленное состояние |
 | `GET /api/admin/tests/{id}/results` | Без тела | `200`, результаты последнего запуска |
 | `GET /api/tests/{slug}` | Без тела | `200`, описание теста для входа |
 | `GET /api/tests/{slug}/run` | Сессия | `200`, описание запуска |
 | `POST /api/tests/runs/{runId}/attempts` | Сессия, `{ consent: true, consentVersion }` | `201`, `{ id, run }` |
-| `POST /api/tests/submissions` | Сессия, `{ slug, runId, attemptId, reason, answers, consent: true, consentVersion }` | `204`, без тела |
+| `POST /api/tests/submissions` | Сессия, `{ slug, runId, attemptId, reason, answers, words?, consent: true, consentVersion }` | `204`, без тела |
 | `GET /api/admin/respondents` | Без тела | `200`, массив кодов последних респондентов |
 | `POST /api/admin/respondents/search` | `{ code }` | `200`, `{ code, registrations, tests }` |
 | `GET /api/me/dashboard` | Сессия | `200`, `{ events, tests }`, элементы обоих массивов содержат `{ title, slug }` |
 
 - Черновик теста содержит `title`, `durationMinutes`, `showWordCloud`, `blocks`. Блок содержит `id`, `questions`. Вопрос использует модель банка с собственным `id`. Сохранённый тест добавляет `id`, который также служит публичным `slug`.
 - Запуск содержит `{ id, slug, startedAtMs, deadlineMs, test, showWordCloud }`. Время передаётся числом миллисекунд от Unix epoch, дедлайн определяет сервер. Публичный тест содержит `slug`, `title`, `durationMinutes`, `blocks`. До согласия список блоков пуст. При старте сохраняется снимок черновика.
-- Ответ содержит `blockId`, `questionId`, `type`, `value`. Для `open` значение текстовое, для `rating` — целое в границах шкалы, для `yes_no` — `yes`, `no` или `other` и при необходимости поля `explanation` и `other`. Причина отправки — `manual` или `expired`. Повтор принятой отправки возвращает `204`.
+- При досрочном завершении запуск дополнительно содержит `finishRequestedAtMs` и `submissionClosesAtMs`. Вход закрывается сразу, эффективная граница отправки равна меньшему из исходного дедлайна и времени подтверждения плюс 15 секунд. До неё результат имеет статус `finishing` с `deadlineMs`, равным этой границе. Причина `host_finish` разрешена только в этом окне, частичный ответ допустим.
+- Черновик и снимок могут содержать `wordCloud: { prompt }`. Финальный вопрос занимает один блок лимита, формулировка видна участнику после согласия. `words` — от 1 до 3 слов по 30 символов максимум, буквы с возможным внутренним дефисом. При автоотправке поле допускается пропустить. Исторический снимок без финального вопроса сохраняет прежний расчёт по `showWordCloud`.
+- Ответ содержит `blockId`, `questionId`, `type`, `value`. Для `open` значение текстовое, для `rating` — целое в границах шкалы, для `yes_no` — `yes`, `no` или `other` и при необходимости поля `explanation` и `other`. Причина отправки — `manual`, `expired` или `host_finish`. Повтор принятой отправки возвращает `204`.
 - Возможные ошибки включают `400 VALIDATION_ERROR`, `400 CONSENT_VERSION_INVALID`, `401 UNAUTHORIZED`, `403 FORBIDDEN`, `404 TEST_NOT_FOUND`, `404 RESPONDENT_NOT_FOUND`, `409 TEST_CLOSED`, `409 TEST_TIME_CONFLICT`. Административные маршруты требуют роль `admin`. Получение кода и история ответов доступны только в админке.
