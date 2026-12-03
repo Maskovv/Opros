@@ -275,6 +275,30 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px
 .admin-confirm, .source-fragment { display: grid; gap: 8px; border-left: 2px solid var(--accent); padding-left: 12px; }
 .source-fragment { white-space: pre-wrap; }
 .admin-back-link { display: inline-flex; align-items: center; justify-self: start; gap: 8px; }
+.admin-expandable { position: relative; min-inline-size: 0; }
+.admin-expandable-value { display: block; overflow-wrap: anywhere; }
+.admin-expandable-measure {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+.admin-expandable-measure .admin-expandable-value::before { content: attr(data-measure-text); }
+.admin-expandable-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+@media (min-width: 768px) {
+  .admin-expandable-collapsed {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+}
 
 @supports (appearance: base-select) and selector(select::picker(select)) {
   select,

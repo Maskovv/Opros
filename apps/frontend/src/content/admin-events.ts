@@ -2,6 +2,7 @@ export const adminText = {
   navigation: "Разделы админки", events: "Мероприятия", questions: "Банк вопросов",
   loading: "Загружаем…", retry: "Повторить", failure: "Не удалось выполнить действие. Повторите попытку.",
   search: "Поиск", sort: "Сортировка", actions: "Действия", previous: "Назад", next: "Далее",
+  expandText: "Показать полностью", collapseText: "Свернуть",
   page: (page: number, total: number) => `Страница ${page} из ${total}`,
   save: "Сохранить", saving: "Сохраняем…", cancel: "Отмена", edit: "Изменить",
   remove: "Удалить", link: "Публичная форма", open: "Открыта", closed: "Закрыта",
