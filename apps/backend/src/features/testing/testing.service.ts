@@ -1,11 +1,15 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
+import { Prisma } from "@prisma/client";
 import { apiError } from "../../common/api-error";
 import { config } from "../../config/app.config";
 import { PrismaService } from "../../infrastructure/prisma/prisma.service";
 import {
   aggregateQuestion,
   assertSubmissionAnswers,
+  assertSubmissionWords,
+  cloudWordFrequencies,
+  HOST_FINISH_GRACE_SECONDS,
   RESPONDENT_CODE_ALPHABET,
   RESPONDENT_CODE_LENGTH,
   RESPONDENT_CODE_PREFIX,
@@ -29,8 +33,13 @@ type RunRow = {
   snapshot: TestDraft;
   started_at: Date;
   deadline_at: Date;
+  finish_requested_at: Date | null;
 };
-type SubmissionRow = { respondent_code: string; answers: TestAnswer[] };
+type SubmissionRow = {
+  respondent_code: string;
+  answers: TestAnswer[];
+  words: string[] | null;
+};
 type Database = Pick<PrismaService, "$queryRaw" | "$executeRaw">;
 type RegistrationRow = {
   event_title: string;
@@ -40,6 +49,22 @@ type RegistrationRow = {
 
 function missingTest(): never {
   throw apiError(404, "TEST_NOT_FOUND");
+}
+
+// Prisma's raw timestamp parser expects a UTC wall-clock value.
+const runColumns = Prisma.sql`id, test_id, snapshot,
+  started_at AT TIME ZONE 'UTC' AS started_at,
+  deadline_at AT TIME ZONE 'UTC' AS deadline_at,
+  finish_requested_at AT TIME ZONE 'UTC' AS finish_requested_at`;
+
+function submissionClosesAtMs(
+  run: Pick<RunRow, "deadline_at" | "finish_requested_at">,
+) {
+  return Math.min(
+    run.deadline_at.getTime(),
+    (run.finish_requested_at?.getTime() ?? Infinity) +
+      HOST_FINISH_GRACE_SECONDS * 1000,
+  );
 }
 
 function publicTest(
@@ -52,6 +77,7 @@ function publicTest(
     title: draft.title,
     durationMinutes: draft.durationMinutes,
     blocks: showQuestions ? draft.blocks : [],
+    ...(showQuestions && draft.wordCloud ? { wordCloud: draft.wordCloud } : {}),
   };
 }
 
@@ -62,6 +88,12 @@ function presentRun(run: RunRow, showQuestions: boolean): TestRun {
     slug: test_id,
     startedAtMs: started_at.getTime(),
     deadlineMs: deadline_at.getTime(),
+    ...(run.finish_requested_at
+      ? {
+          finishRequestedAtMs: run.finish_requested_at.getTime(),
+          submissionClosesAtMs: submissionClosesAtMs(run),
+        }
+      : {}),
     test: publicTest(test_id, snapshot, showQuestions),
     showWordCloud: snapshot.showWordCloud,
   };
@@ -72,9 +104,10 @@ async function latestRun(
   slug: string,
 ): Promise<(RunRow & { active: boolean }) | undefined> {
   const [run] = await db.$queryRaw<(RunRow & { active: boolean })[]>`
-    SELECT id, test_id, snapshot, started_at, deadline_at, clock_timestamp() < deadline_at AS active
+    SELECT ${runColumns}, clock_timestamp() < LEAST(deadline_at,
+      finish_requested_at + make_interval(secs => ${HOST_FINISH_GRACE_SECONDS}::integer)) AS active
     FROM test_runs WHERE test_id = ${slug}::uuid
-    ORDER BY started_at DESC, id DESC LIMIT 1
+    ORDER BY test_runs.started_at DESC, id DESC LIMIT 1
   `;
   return run;
 }
@@ -163,21 +196,38 @@ export class TestingService {
       `;
       if (!row) return missingTest();
       const previous = await latestRun(db, slug);
-      const [{ now }] = await db.$queryRaw<{ now: Date }[]>`
-        SELECT date_trunc('milliseconds', clock_timestamp()) AS now
-      `;
-      if (previous && now < previous.deadline_at)
-        return presentRun(previous, true);
+      if (previous?.active) return presentRun(previous, true);
       const id = randomUUID();
       const [run] = await db.$queryRaw<RunRow[]>`
+        WITH launch AS (SELECT date_trunc('milliseconds', clock_timestamp()) AS started_at)
         INSERT INTO test_runs (id, test_id, snapshot, started_at, deadline_at)
-        VALUES (
-          ${id}::uuid, ${row.id}::uuid, ${JSON.stringify(row.draft)}::jsonb, ${now}::timestamptz,
-          ${now}::timestamptz + make_interval(mins => ${row.draft.durationMinutes}::integer)
-        )
-        RETURNING id, test_id, snapshot, started_at, deadline_at
+        SELECT ${id}::uuid, ${row.id}::uuid, ${JSON.stringify(row.draft)}::jsonb, launch.started_at,
+          launch.started_at + make_interval(mins => ${row.draft.durationMinutes}::integer)
+        FROM launch
+        RETURNING ${runColumns}
       `;
       return presentRun(run, true);
+    });
+  }
+
+  async finishRun(slug: string, runId: string): Promise<TestRun> {
+    if (!uuidPattern.test(slug) || !uuidPattern.test(runId))
+      return missingTest();
+    return this.db.$transaction(async (db) => {
+      const [run] = await db.$queryRaw<RunRow[]>`
+        SELECT ${runColumns} FROM test_runs
+        WHERE id = ${runId}::uuid AND test_id = ${slug}::uuid FOR UPDATE
+      `;
+      if (!run) return missingTest();
+      if (run.finish_requested_at) return presentRun(run, true);
+      const [finished] = await db.$queryRaw<RunRow[]>`
+        WITH finish AS (SELECT date_trunc('milliseconds', clock_timestamp()) AS requested_at)
+        UPDATE test_runs SET finish_requested_at = finish.requested_at FROM finish
+        WHERE id = ${runId}::uuid AND finish.requested_at < deadline_at
+        RETURNING ${runColumns}
+      `;
+      if (!finished) throw apiError(409, "TEST_CLOSED");
+      return presentRun(finished, true);
     });
   }
 
@@ -190,9 +240,10 @@ export class TestingService {
     if (!uuidPattern.test(runId)) return missingTest();
     return this.db.$transaction(async (db) => {
       const [run] = await db.$queryRaw<RunRow[]>`
-        SELECT id, test_id, snapshot, started_at, deadline_at FROM test_runs WHERE id = ${runId}::uuid
+        SELECT ${runColumns} FROM test_runs WHERE id = ${runId}::uuid FOR SHARE
       `;
       if (!run) return missingTest();
+      if (run.finish_requested_at) throw apiError(409, "TEST_CLOSED");
       const [created] = await db.$queryRaw<{ id: string }[]>`
         INSERT INTO test_attempts (id, run_id, account_id, consent_version)
         SELECT ${randomUUID()}::uuid, id, ${accountId}::uuid, ${version}
@@ -216,24 +267,27 @@ export class TestingService {
   }
 
   async submit(accountId: string, submission: Submission) {
-    const { attemptId, runId, slug, reason, consentVersion, answers } =
+    const { attemptId, runId, slug, reason, consentVersion, answers, words } =
       submission;
     await this.db.$transaction(async (db) => {
       const [{ received_at }] = await db.$queryRaw<{ received_at: Date }[]>`
-        SELECT clock_timestamp() AS received_at
+        SELECT clock_timestamp() AT TIME ZONE 'UTC' AS received_at
       `;
       const [attempt] = await db.$queryRaw<
         {
           account_id: string;
           consent_version: string;
           deadline_at: Date;
+          finish_requested_at: Date | null;
           snapshot: TestDraft;
         }[]
       >`
-        SELECT attempts.account_id, attempts.consent_version, runs.deadline_at, runs.snapshot
+        SELECT attempts.account_id, attempts.consent_version,
+          runs.deadline_at AT TIME ZONE 'UTC' AS deadline_at,
+          runs.finish_requested_at AT TIME ZONE 'UTC' AS finish_requested_at, runs.snapshot
         FROM test_attempts attempts JOIN test_runs runs ON runs.id = attempts.run_id
         WHERE attempts.id = ${attemptId}::uuid AND runs.id = ${runId}::uuid AND runs.test_id = ${slug}::uuid
-        FOR UPDATE OF attempts
+        FOR UPDATE OF attempts FOR SHARE OF runs
       `;
       if (!attempt) return missingTest();
       if (attempt.account_id !== accountId) throw apiError(403, "FORBIDDEN");
@@ -244,16 +298,28 @@ export class TestingService {
         SELECT EXISTS(SELECT FROM test_submissions WHERE attempt_id = ${attemptId}::uuid)
       `;
       if (submitted.exists) return;
-      const expired = received_at >= attempt.deadline_at;
-      if (expired !== (reason === "expired")) {
+      const receivedAtMs = received_at.getTime();
+      if (attempt.finish_requested_at) {
+        if (
+          receivedAtMs >= submissionClosesAtMs(attempt) ||
+          reason === "expired" ||
+          (reason === "host_finish" &&
+            received_at < attempt.finish_requested_at)
+        )
+          throw apiError(409, "TEST_TIME_CONFLICT");
+      } else if (
+        reason === "host_finish" ||
+        received_at >= attempt.deadline_at !== (reason === "expired")
+      ) {
         throw apiError(409, "TEST_TIME_CONFLICT");
       }
 
       assertSubmissionAnswers(attempt.snapshot.blocks, answers, reason);
+      assertSubmissionWords(attempt.snapshot, words, reason);
       const code = await respondentCode(db, accountId);
       await db.$executeRaw`
-        INSERT INTO test_submissions (attempt_id, respondent_code, reason, answers)
-        VALUES (${attemptId}::uuid, ${code}, ${reason}, ${JSON.stringify(answers)}::jsonb)
+        INSERT INTO test_submissions (attempt_id, respondent_code, reason, answers, words)
+        VALUES (${attemptId}::uuid, ${code}, ${reason}, ${JSON.stringify(answers)}::jsonb, ${words ? JSON.stringify(words) : null}::jsonb)
       `;
     });
   }
@@ -267,17 +333,27 @@ export class TestingService {
       demo: false,
     };
     if (!run) return { ...header, status: "not_started" as const };
-    const deadlineMs = run.deadline_at.getTime();
-    if (run.active)
-      return { ...header, status: "running" as const, deadlineMs };
+    if (run.active) {
+      const deadlineMs = submissionClosesAtMs(run);
+      return run.finish_requested_at
+        ? { ...header, status: "finishing" as const, deadlineMs }
+        : { ...header, status: "running" as const, deadlineMs };
+    }
     const submissions = await this.db.$queryRaw<SubmissionRow[]>`
-      SELECT submissions.respondent_code, submissions.answers
+      SELECT submissions.respondent_code, submissions.answers, submissions.words
       FROM test_submissions submissions JOIN test_attempts attempts ON attempts.id = submissions.attempt_id
       WHERE attempts.run_id = ${run.id}::uuid
       ORDER BY submissions.submitted_at, submissions.attempt_id
     `;
     const answers = submissions.map((submission) => submission.answers);
-    const { showWordCloud } = run.snapshot;
+    const { showWordCloud, wordCloud } = run.snapshot;
+    const words = wordCloud
+      ? cloudWordFrequencies(
+          submissions.map((submission) => submission.words ?? []),
+        )
+      : showWordCloud
+        ? wordFrequencies(answers)
+        : [];
     return {
       ...header,
       status: "finished" as const,
@@ -289,7 +365,7 @@ export class TestingService {
           aggregateQuestion(id, question, answers),
         ),
       })),
-      words: showWordCloud ? wordFrequencies(answers) : [],
+      words,
       codes: submissions.map((submission) => submission.respondent_code),
     };
   }

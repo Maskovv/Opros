@@ -5,7 +5,10 @@ const MAX_BLOCKS = 10;
 const MAX_QUESTIONS_IN_BLOCK = 5;
 const MIN_DURATION_MINUTES = 5;
 const MAX_DURATION_MINUTES = 10;
+const MAX_CLOUD_WORDS = 3;
+const MAX_CLOUD_WORD_LENGTH = 30;
 const RATING_SCALE_VALUES = [5, 10] as const;
+export const HOST_FINISH_GRACE_SECONDS = 15;
 export const RESPONDENT_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const RESPONDENT_CODE_LENGTH = 6;
 export const RESPONDENT_CODE_PREFIX = "R-";
@@ -56,12 +59,21 @@ const blockSchema = z.strictObject({
     .max(MAX_QUESTIONS_IN_BLOCK)
     .refine(uniqueIds),
 });
-const draftSchema = z.strictObject({
-  title: text,
-  durationMinutes: z.int().min(MIN_DURATION_MINUTES).max(MAX_DURATION_MINUTES),
-  showWordCloud: z.boolean(),
-  blocks: z.array(blockSchema).min(1).max(MAX_BLOCKS).refine(uniqueIds),
-});
+const draftSchema = z
+  .strictObject({
+    title: text,
+    durationMinutes: z
+      .int()
+      .min(MIN_DURATION_MINUTES)
+      .max(MAX_DURATION_MINUTES),
+    showWordCloud: z.boolean(),
+    wordCloud: z.strictObject({ prompt: text }).optional(),
+    blocks: z.array(blockSchema).min(1).max(MAX_BLOCKS).refine(uniqueIds),
+  })
+  .refine(
+    ({ blocks, showWordCloud, wordCloud }) =>
+      !wordCloud || (showWordCloud && blocks.length < MAX_BLOCKS),
+  );
 
 export type Question = z.infer<typeof questionSchema>;
 export type TestBlock = z.infer<typeof blockSchema>;
@@ -73,6 +85,8 @@ export type TestRun = {
   slug: string;
   startedAtMs: number;
   deadlineMs: number;
+  finishRequestedAtMs?: number;
+  submissionClosesAtMs?: number;
   test: PublicTest;
   showWordCloud: boolean;
 };
@@ -115,7 +129,18 @@ const submissionSchema = consentSchema.extend({
   slug: id,
   runId: id,
   attemptId: id,
-  reason: z.enum(["manual", "expired"]),
+  reason: z.enum(["manual", "expired", "host_finish"]),
+  words: z
+    .array(
+      z
+        .string()
+        .trim()
+        .max(MAX_CLOUD_WORD_LENGTH)
+        .regex(/^\p{L}+(?:[-‑]\p{L}+)*$/u),
+    )
+    .min(1)
+    .max(MAX_CLOUD_WORDS)
+    .optional(),
   answers: z
     .array(answerSchema)
     .max(MAX_BLOCKS * MAX_QUESTIONS_IN_BLOCK)
@@ -184,6 +209,19 @@ export function assertSubmissionAnswers(
   }
   if (reason === "manual" && questions.size)
     throw apiError(400, "VALIDATION_ERROR");
+}
+
+export function assertSubmissionWords(
+  snapshot: TestDraft,
+  words: Submission["words"],
+  reason: Submission["reason"],
+) {
+  if (
+    (!snapshot.wordCloud && words) ||
+    (snapshot.wordCloud && reason === "manual" && !words)
+  ) {
+    throw apiError(400, "VALIDATION_ERROR", { words: "INVALID" });
+  }
 }
 
 function distribution(counts: number[]) {
@@ -286,7 +324,7 @@ const feedbackWords = new Set([
 ]);
 
 export function wordFrequencies(submissions: TestAnswer[][]) {
-  const frequencies = new Map<string, number>();
+  const eligible: string[] = [];
   for (const answers of submissions) {
     for (const answer of answers) {
       const fragments =
@@ -300,13 +338,25 @@ export function wordFrequencies(submissions: TestAnswer[][]) {
           fragment?.normalize("NFKC").toLowerCase().split(/\s+/u) ?? [];
         for (const token of tokens) {
           if (/[@/\\\d]|\p{L}\.\p{L}/u.test(token)) continue;
-          for (const word of token.match(/[а-яё]+/gu) ?? []) {
-            if (feedbackWords.has(word))
-              frequencies.set(word, (frequencies.get(word) ?? 0) + 1);
-          }
+          eligible.push(...(token.match(/[а-яё]+/gu) ?? []));
         }
       }
     }
+  }
+  return countFeedbackWords(eligible);
+}
+
+export function cloudWordFrequencies(submissions: string[][]) {
+  return countFeedbackWords(
+    submissions.flat().map((word) => word.normalize("NFKC").toLowerCase()),
+  );
+}
+
+function countFeedbackWords(words: string[]) {
+  const frequencies = new Map<string, number>();
+  for (const word of words) {
+    if (feedbackWords.has(word))
+      frequencies.set(word, (frequencies.get(word) ?? 0) + 1);
   }
   return Array.from(frequencies, ([word, count]) => ({ word, count })).sort(
     (a, b) => b.count - a.count || a.word.localeCompare(b.word, "ru"),
