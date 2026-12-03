@@ -89,7 +89,7 @@ export function QuestionBank() {
       {query.isPending && <p role="status">{common.loading}</p>}
       {query.isError && <div><p role="alert">{common.failure}</p><button type="button" className="btn-secondary" onClick={() => void query.refetch()}>{common.retry}</button></div>}
       {query.data && <>
-        {!query.data.items.length ? <p>{text.empty}</p> : <div className="admin-responsive-table-container">
+        {!query.data.items.length ? <p>{text.empty}</p> : <div className="admin-question-table-container">
           <table className="admin-table admin-responsive-table admin-question-table" role="table" aria-label={common.questions}>
             <thead role="rowgroup"><tr role="row">
               <th role="columnheader" scope="col">{text.question}</th>

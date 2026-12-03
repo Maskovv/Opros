@@ -83,7 +83,7 @@ export function EventList() {
       {query.isError && <div><p role="alert">{text.failure}</p><button className="btn-secondary" onClick={() => void query.refetch()}>{text.retry}</button></div>}
       {query.data && <>
         {!query.data.items.length ? <p>{text.empty}</p> : (
-          <div className="admin-responsive-table-container"><table className="admin-table admin-responsive-table admin-event-table" role="table" aria-label={text.events}>
+          <div className="admin-event-table-container"><table className="admin-table admin-responsive-table admin-event-table" role="table" aria-label={text.events}>
             <thead role="rowgroup"><tr role="row">
               <th role="columnheader" scope="col">{text.eventTitle}</th>
               <th role="columnheader" scope="col">{text.registrationStatus}</th>
