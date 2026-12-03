@@ -11,13 +11,22 @@ export function newQuestionDraft(type: QuestionDraft["type"] = "open", content =
   return { type, text: content };
 }
 
-export function QuestionEditor({ draft, onChange }: { draft: QuestionDraft; onChange(draft: QuestionDraft): void }) {
+export function QuestionEditor({ draft, onChange, textError }: {
+  draft: QuestionDraft;
+  onChange(draft: QuestionDraft): void;
+  textError?: string;
+}) {
   const questionId = useId();
+  const errorId = `${questionId}-error`;
   return (
     <div className="admin-question-fields">
       <div className="admin-question-text">
         <label htmlFor={questionId}>{text.question}</label>
-        <textarea id={questionId} required value={draft.text} onChange={(event) => onChange({ ...draft, text: event.target.value })} />
+        <textarea id={questionId} required value={draft.text}
+          aria-invalid={textError ? true : undefined}
+          aria-describedby={textError ? errorId : undefined}
+          onChange={(event) => onChange({ ...draft, text: event.target.value })} />
+        {textError && <p id={errorId} role="alert" className="error">{textError}</p>}
       </div>
       <label>{text.type}<select value={draft.type} onChange={(event) => onChange(newQuestionDraft(event.target.value as QuestionDraft["type"], draft.text))}>
         {Object.entries(text.types).map(([type, label]) => <option key={type} value={type}>{label}</option>)}

@@ -63,41 +63,55 @@ export function ImportPreview() {
   return (
     <section className="admin-surface">
       <BackLink href="/admin/questions">{text.toBank}</BackLink>
-      <h1>{text.import}</h1>
+      <h1 id="admin-import-heading">{text.import}</h1>
       {saved !== null && <p role="status">{text.saved(saved)}</p>}
       {rows === null ? (
-        <form className="admin-editor" method="post" onSubmit={(event) => void load(event)}>
-          <label>{text.sourceFile}<input key={inputVersion} type="file" accept=".docx,.pdf" disabled={Boolean(pending)}
-            aria-describedby="import-file-hint" onChange={(event) => { setFile(event.target.files?.[0] ?? null); setError(""); }} />
-            <span className="support" id="import-file-hint">{text.fileHint}</span></label>
-          <button className="btn-primary" disabled={!file || Boolean(pending)}>{pending === "preview" ? text.reading : text.preview}</button>
+        <form className="admin-editor admin-import-upload" method="post"
+          aria-labelledby="admin-import-heading" aria-busy={pending === "preview"} onSubmit={(event) => void load(event)}>
+          <label htmlFor="admin-import-file">{text.sourceFile}</label>
+          <input id="admin-import-file" key={inputVersion} type="file" accept=".docx,.pdf" disabled={Boolean(pending)}
+            aria-invalid={Boolean(error)} aria-describedby={error ? "import-file-hint import-file-error" : "import-file-hint"}
+            onChange={(event) => { setFile(event.target.files?.[0] ?? null); setError(""); }} />
+          <p className="support" id="import-file-hint">{text.fileHint}</p>
+          {error && <p className="error" id="import-file-error" role="alert">{error}</p>}
+          <div className="admin-actions">
+            <button type="submit" className="btn-primary" disabled={!file || Boolean(pending)}>
+              {pending === "preview" ? text.reading : text.preview}
+            </button>
+          </div>
         </form>
       ) : (
-        <div className="admin-editor">
-          <h2>{text.previewTitle}</h2>
+        <section className="admin-editor admin-import-preview" aria-labelledby="admin-import-preview-heading">
+          <h2 id="admin-import-preview-heading">{text.previewTitle}</h2>
           {!rows.length && <p>{text.noItems}</p>}
           <fieldset disabled={Boolean(pending)} className="admin-fieldset">
-            {rows.map((row) => <div className="admin-field-row import-row" key={row.key}>
+            {rows.map((row) => <div className={row.review && !row.question
+              ? "admin-field-row import-row admin-import-review"
+              : "admin-field-row import-row"} key={row.key}>
               {row.review && <div className="source-fragment">
-                <p><strong>{text.needsReview}</strong> {row.review.reason === "AMBIGUOUS" ? text.ambiguous : text.unsupported}</p>
+                <p className="admin-import-source-title">{row.question ? text.originalFragment : text.needsReview}</p>
+                <p className="support">{row.review.reason === "AMBIGUOUS" ? text.ambiguous : text.unsupported}</p>
                 <p>{row.review.source}</p>
               </div>}
-              {row.question ? <QuestionEditor draft={row.question} onChange={(question) => update({ ...row, question })} />
-                : <button type="button" className="btn-secondary" onClick={() => update({ ...row, question: newQuestionDraft() })}>{text.convert}</button>}
-              <button type="button" className="btn-secondary" onClick={() => {
-                setRows((current) => current?.filter(({ key }) => key !== row.key) ?? null);
-                setError("");
-              }}>{text.exclude}</button>
+              {row.question && <QuestionEditor draft={row.question} onChange={(question) => update({ ...row, question })} />}
+              <div className="admin-actions">
+                {!row.question && <button type="button" className="btn-secondary"
+                  onClick={() => update({ ...row, question: newQuestionDraft() })}>{text.convert}</button>}
+                <button type="button" className="btn-secondary btn-danger" onClick={() => {
+                  setRows((current) => current?.filter(({ key }) => key !== row.key) ?? null);
+                  setError("");
+                }}>{text.exclude}</button>
+              </div>
             </div>)}
             {rows.length > 0 && !payload && <p className="support">{text.resolveAll}</p>}
             <div className="admin-actions">
               <button type="button" className="btn-primary" disabled={!payload} onClick={() => void confirm()}>{pending === "confirm" ? common.saving : text.confirm}</button>
-              <button type="button" className="btn-secondary" onClick={() => { setRows(null); setError(""); }}>{text.cancelImport}</button>
+              <button type="button" className="btn-secondary btn-quiet" onClick={() => { setRows(null); setError(""); }}>{text.cancelImport}</button>
             </div>
           </fieldset>
-        </div>
+        </section>
       )}
-      {error && <p className="error" role="alert">{error}</p>}
+      {rows !== null && error && <p className="error" role="alert">{error}</p>}
     </section>
   );
 }

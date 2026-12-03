@@ -53,7 +53,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         </details>
         <Navigation pathname={pathname} className="admin-desktop-nav" />
         {state === "error" && <p className="error" role="alert">{authText.failure}</p>}
-        <button type="button" className="btn-secondary" onClick={logout} disabled={state === "pending"}>
+        <button type="button" className="btn-secondary btn-quiet" onClick={logout} disabled={state === "pending"}>
           {state === "pending" ? authText.signingOut : authText.signOut}
         </button>
       </aside>

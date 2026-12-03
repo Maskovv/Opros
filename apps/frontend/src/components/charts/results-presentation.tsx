@@ -71,12 +71,12 @@ export function ResultsPresentation({ title, slides, words }: Deck) {
         {deck && <div className="results-presentation-inner">
           <div className="results-presentation-toolbar">
             <p>{deck.title}</p>
-            <button type="button" className="btn-secondary" onClick={close}>{text.exit}</button>
+            <button type="button" className="btn-secondary btn-quiet" onClick={close}>{text.exit}</button>
           </div>
           <h2 tabIndex={-1} ref={focus} id={headingId}>{slide?.label ?? text.words}</h2>
           {slide ? <ResultChart key={slide.id} question={slide.question} kind={slide.kind} />
             : <WordCloud words={deck.words ?? []} />}
-          <div className="results-presentation-toolbar">
+          <div className="results-presentation-toolbar results-presentation-navigation">
             <button type="button" className="btn-secondary" disabled={index === 0} onClick={() => move(-1)}>{text.previous}</button>
             <span aria-live="polite">{text.slide(index + 1, total)}</span>
             <button type="button" className="btn-secondary" disabled={index === total - 1} onClick={() => move(1)}>{text.next}</button>

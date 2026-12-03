@@ -232,13 +232,13 @@ export function TestBuilderEditor({ initial, save }: {
                     onDragEnd={() => { dragged.current = null; }}><AdminIcon name="grip" /></span>
                   <ReorderButtons name={blockName} index={index} count={draft.blocks.length}
                     onMove={(from, to) => change((current) => moveBlock(current, from, to))} />
-                  <button className="btn-secondary admin-icon-button" type="button" title={text.removeBlock}
+                  <button className="btn-secondary btn-danger admin-icon-button" type="button" title={text.removeBlock}
                     aria-label={text.removeBlock} onClick={() => requestRemoval(block)}><AdminIcon name="trash" /></button>
                 </div>
               </header>
-              {block.questions.length ? <ol className="test-builder-list">
+              {block.questions.length ? <ol className="test-builder-list" role="list">
                 {block.questions.map((question, questionIndex) => (
-                  <li className="test-builder-question" key={question.id} onDragOver={(event) => {
+                  <li className="test-builder-question" role="listitem" key={question.id} onDragOver={(event) => {
                     if (dragged.current?.kind === "question" && dragged.current.blockId === block.id) event.preventDefault();
                   }} onDrop={(event) => dropQuestion(event, block, question.id)}>
                     <div><p>{question.text}</p><p className="support">{questionSummary(question)}</p></div>
@@ -250,7 +250,7 @@ export function TestBuilderEditor({ initial, save }: {
                       </span>
                       <ReorderButtons name={question.text} index={questionIndex} count={block.questions.length}
                         onMove={(from, to) => change((current) => moveQuestion(current, block.id, from, to))} />
-                      <button className="btn-secondary admin-icon-button" type="button" title={text.removeQuestion(question.text)}
+                      <button className="btn-secondary btn-danger admin-icon-button" type="button" title={text.removeQuestion(question.text)}
                         aria-label={text.removeQuestion(question.text)}
                         onClick={() => updateQuestions(block.id, (questions) => questions.filter(({ id }) => id !== question.id))}>
                         <AdminIcon name="remove" />
@@ -292,7 +292,7 @@ export function TestBuilderEditor({ initial, save }: {
                   <div className="admin-actions">
                     <button ref={questionSubmit} className="btn-secondary" type="button" disabled={questionAtLimit}
                       onClick={() => void submitQuestion()}>{text.addToBlock}</button>
-                    <button className="btn-secondary" type="button" onClick={() => closeNewQuestion(block.id)}>{common.cancel}</button>
+                    <button className="btn-secondary btn-quiet" type="button" onClick={() => closeNewQuestion(block.id)}>{common.cancel}</button>
                   </div>
                 </section>
               )}
@@ -310,7 +310,7 @@ export function TestBuilderEditor({ initial, save }: {
         </div>
         <label className="admin-check"><input type="checkbox" checked={draft.showWordCloud}
           onChange={(event) => change((current) => ({ ...current, showWordCloud: event.target.checked }))} />{text.wordCloud}</label>
-        <div className="admin-actions"><button className="btn-primary">{pending ? common.saving : common.save}</button></div>
+        <div className="admin-actions test-builder-save"><button className="btn-primary">{pending ? common.saving : common.save}</button></div>
       </fieldset>
       {feedback === "invalid" && <p role="alert" className="error">{text.invalid}</p>}
       {feedback === "error" && <p role="alert" className="error">{text.saveFailed}</p>}
@@ -319,7 +319,7 @@ export function TestBuilderEditor({ initial, save }: {
         <p id={`${prefix}-remove-block`}>{removing && text.confirmBlock(text.block(draft.blocks.findIndex(({ id }) => id === removing) + 1))}</p>
         <div className="admin-actions">
           <button className="btn-secondary" type="button" autoFocus onClick={() => dialog.current?.close()}>{common.cancel}</button>
-          <button className="btn-secondary" type="button" onClick={() => {
+          <button className="btn-secondary btn-danger" type="button" onClick={() => {
             if (removing) removeBlock(removing);
             dialog.current?.close();
           }}>{text.confirm}</button>

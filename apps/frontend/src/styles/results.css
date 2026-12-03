@@ -1,11 +1,3 @@
-.test-list-result-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-
-.test-list-result-row > :first-child { flex: 1 1 15rem; min-width: 0; }
 .results-summary, .result-chart-heading, .results-presentation-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -15,6 +7,14 @@
 }
 
 .results-summary > p { font-weight: 600; }
+.results-actions { max-inline-size: 100%; }
+.results-actions button { max-inline-size: 100%; }
+.admin-results .result-chart-heading h3 {
+  flex: 1 1 16rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.results-table-scroll { max-inline-size: 100%; min-inline-size: 0; overflow-x: auto; }
 .result-block, .result-chart, .result-chart-figure {
   display: grid;
   min-width: 0;
@@ -32,7 +32,7 @@
   gap: 8px;
   width: min(100%, 42rem);
 }
-.result-filters select { min-width: 0; }
+.result-filters select { min-width: 0; max-inline-size: 100%; }
 .result-rows, .result-legend, .result-sunburst-groups {
   display: grid;
   gap: 8px;
@@ -123,6 +123,7 @@
 .results-presentation { min-height: 100%; }
 .results-presentation-inner {
   width: min(100%, 74rem);
+  min-inline-size: 0;
   margin-inline: auto;
   padding: clamp(16px, 4vw, 48px);
   display: grid;
@@ -131,7 +132,18 @@
   gap: 16px;
 }
 .results-presentation-toolbar { width: 100%; }
-.results-presentation-toolbar > p { font-weight: 600; }
+.results-presentation-toolbar > p {
+  flex: 1 1 16rem;
+  min-inline-size: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.results-presentation-navigation .btn-secondary { max-inline-size: 100%; }
+.results-presentation-navigation [aria-live] { font-variant-numeric: tabular-nums; }
+@media (max-width: 480px) {
+  .results-presentation-toolbar { gap: 8px; }
+  .results-presentation-navigation { justify-content: flex-start; }
+}
 .results-presentation-inner h2 { font-size: clamp(1.5rem, 4vw, 2rem); font-weight: 600; }
 .results-presentation-inner .result-chart { font-size: clamp(1rem, 2vw, 1.5rem); }
 .results-presentation-inner .result-chart h3 { font-size: clamp(1.25rem, 3vw, 2rem); }

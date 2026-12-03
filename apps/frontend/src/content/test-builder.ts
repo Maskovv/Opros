@@ -2,6 +2,7 @@ export const testBuilderText = {
   section: "Тесты",
   create: "Создать тест",
   edit: "Настроить тест",
+  openEditor: "Открыть редактор",
   openTest: (title: string) => `Открыть редактор теста «${title}»`,
   back: "К тестам",
   empty: "Тестов пока нет.",

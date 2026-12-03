@@ -49,7 +49,7 @@ export function TestQr({ slug, title, api }: { slug: string; title: string; api:
       setOpen(true);
       void content.current?.requestFullscreen?.().catch(() => {});
     }}>{demo ? text.launchDemo : text.launchTest}</button>
-    <dialog ref={dialog} className="test-presentation" aria-labelledby={headingId} onClose={() => {
+    <dialog ref={dialog} className="test-presentation test-qr-presentation" aria-labelledby={headingId} onClose={() => {
       if (document.fullscreenElement === content.current) void document.exitFullscreen().catch(() => {});
       setOpen(false);
       trigger.current?.focus();
@@ -79,11 +79,12 @@ function Presentation({ api, slug, title, headingId, url, href, demo, close }: {
   const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
   return <div className="test-presentation-body">
-    <button type="button" className="btn-secondary test-presentation-exit" autoFocus onClick={close}>{text.closePresentation}</button>
+    <button type="button" className="btn-secondary btn-quiet test-presentation-exit" autoFocus onClick={close}>{text.closePresentation}</button>
     <h2 id={headingId}>{seconds > 0 ? run.data?.test.title : title}</h2>
     <QrCanvas url={url} />
-    {seconds > 0 ? <p role="timer">{text.remaining} {clock}</p>
-      : <button type="button" className="btn-primary" disabled={starting || run.isPending} onClick={async () => {
+    {seconds > 0 && <p role="timer">{text.remaining} {clock}</p>}
+    <div className="admin-actions test-qr-actions">
+      {seconds === 0 && <button type="button" className="btn-primary" disabled={starting || run.isPending} onClick={async () => {
         setStarting(true);
         setFailed(false);
         try {
@@ -101,8 +102,9 @@ function Presentation({ api, slug, title, headingId, url, href, demo, close }: {
           setStarting(false);
         }
       }}>{starting ? text.launching : text.launch}</button>}
+      <Link className="btn-secondary test-presentation-public" href={href} onClick={close}>{demo ? text.openDemo : text.openTest}</Link>
+    </div>
     {(failed || run.isError) && <p role="alert" className="error">{text.launchFailure}</p>}
-    <Link className="btn-secondary test-presentation-public" href={href} onClick={close}>{demo ? text.openDemo : text.openTest}</Link>
     {useAuthMocks && <p className="support">{demo ? text.demoHint : text.savedHint}</p>}
   </div>;
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { Suspense, useEffect, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
 import { common } from "../content/common";
 
 const key = "theme";
@@ -25,6 +26,16 @@ function snapshot() {
 }
 
 export function ThemeToggle() {
+  return <Suspense fallback={<ThemeControl />}><RouteThemeControl /></Suspense>;
+}
+
+function RouteThemeControl() {
+  const pathname = usePathname();
+  const inAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
+  return <ThemeControl inAdmin={inAdmin} />;
+}
+
+function ThemeControl({ inAdmin = false }: { inAdmin?: boolean }) {
   const theme = useSyncExternalStore(subscribe, snapshot, () => "system");
 
   useEffect(() => {
@@ -33,7 +44,7 @@ export function ThemeToggle() {
   }, [theme]);
 
   return (
-    <label className="theme-control">
+    <label className={inAdmin ? "theme-control theme-control-admin" : "theme-control"}>
       <span>{common.theme}</span>
       <select value={theme} onChange={({ target }) => {
         try {

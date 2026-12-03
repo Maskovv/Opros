@@ -36,6 +36,43 @@
 .btn-primary:active:not(:disabled), .btn-secondary:active:not(:disabled) { transform: scale(.98); }
 .btn-primary:disabled, .btn-secondary:disabled { opacity: .65; cursor: not-allowed; }
 
+.admin-shell .btn-primary {
+  border-color: var(--admin-action-border);
+  background: var(--admin-action);
+  color: var(--admin-on-action);
+}
+.admin-shell .btn-primary:hover:not(:disabled) { background: var(--admin-action-hover); }
+.admin-shell .btn-primary:active:not(:disabled) { background: var(--admin-action-pressed); }
+
+.admin-shell .btn-secondary {
+  border-color: var(--admin-secondary-border);
+  background: var(--admin-surface);
+  color: var(--admin-text);
+}
+.admin-shell .btn-secondary:hover:not(:disabled) {
+  border-color: var(--admin-secondary-border);
+  background: var(--admin-secondary-hover);
+  color: var(--admin-text);
+}
+.admin-shell .btn-secondary:active:not(:disabled) { background: var(--admin-secondary-pressed); }
+.admin-shell .btn-quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--admin-muted);
+}
+.admin-shell .btn-quiet:hover:not(:disabled) { border-color: transparent; }
+.admin-shell .btn-danger, .admin-shell .btn-danger:hover:not(:disabled) {
+  border-color: var(--admin-danger);
+  color: var(--admin-danger);
+}
+
+.admin-shell :is(.btn-primary, .btn-secondary):disabled {
+  border-color: var(--admin-disabled-border);
+  background: var(--admin-disabled-bg);
+  color: var(--admin-disabled-text);
+  opacity: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .btn-primary:active:not(:disabled), .btn-secondary:active:not(:disabled) { transform: none; }
 }

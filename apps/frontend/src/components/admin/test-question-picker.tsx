@@ -39,9 +39,9 @@ export function TestQuestionPicker({ selected, atLimit, onSelect }: {
         <button type="button" className="btn-secondary" onClick={() => void query.refetch()}>{common.retry}</button>
       </div>}
       {query.data && <>
-        {query.data.items.length ? <ul className="test-builder-list">
+        {query.data.items.length ? <ul className="test-builder-list" role="list">
           {query.data.items.map((question) => (
-            <li className="test-builder-question" key={question.id}>
+            <li className="test-builder-question" role="listitem" key={question.id}>
               <div><p>{question.text}</p><p className="support">{questionText.types[question.type]}</p></div>
               <button className="btn-secondary" type="button" aria-label={text.addQuestion(question.text)}
                 disabled={atLimit || selectedIds.has(question.id)} onClick={() => onSelect(question)}>
