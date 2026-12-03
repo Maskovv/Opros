@@ -81,29 +81,35 @@ export function ImportPreview() {
           </div>
         </form>
       ) : (
-        <div className="admin-editor">
-          <h2>{text.previewTitle}</h2>
+        <section className="admin-editor admin-import-preview" aria-labelledby="admin-import-preview-heading">
+          <h2 id="admin-import-preview-heading">{text.previewTitle}</h2>
           {!rows.length && <p>{text.noItems}</p>}
           <fieldset disabled={Boolean(pending)} className="admin-fieldset">
-            {rows.map((row) => <div className="admin-field-row import-row" key={row.key}>
+            {rows.map((row) => <div className={row.review && !row.question
+              ? "admin-field-row import-row admin-import-review"
+              : "admin-field-row import-row"} key={row.key}>
               {row.review && <div className="source-fragment">
-                <p><strong>{text.needsReview}</strong> {row.review.reason === "AMBIGUOUS" ? text.ambiguous : text.unsupported}</p>
+                <p className="admin-import-source-title">{row.question ? text.originalFragment : text.needsReview}</p>
+                <p className="support">{row.review.reason === "AMBIGUOUS" ? text.ambiguous : text.unsupported}</p>
                 <p>{row.review.source}</p>
               </div>}
-              {row.question ? <QuestionEditor draft={row.question} onChange={(question) => update({ ...row, question })} />
-                : <button type="button" className="btn-secondary" onClick={() => update({ ...row, question: newQuestionDraft() })}>{text.convert}</button>}
-              <button type="button" className="btn-secondary" onClick={() => {
-                setRows((current) => current?.filter(({ key }) => key !== row.key) ?? null);
-                setError("");
-              }}>{text.exclude}</button>
+              {row.question && <QuestionEditor draft={row.question} onChange={(question) => update({ ...row, question })} />}
+              <div className="admin-actions">
+                {!row.question && <button type="button" className="btn-secondary"
+                  onClick={() => update({ ...row, question: newQuestionDraft() })}>{text.convert}</button>}
+                <button type="button" className="btn-secondary btn-danger" onClick={() => {
+                  setRows((current) => current?.filter(({ key }) => key !== row.key) ?? null);
+                  setError("");
+                }}>{text.exclude}</button>
+              </div>
             </div>)}
             {rows.length > 0 && !payload && <p className="support">{text.resolveAll}</p>}
             <div className="admin-actions">
               <button type="button" className="btn-primary" disabled={!payload} onClick={() => void confirm()}>{pending === "confirm" ? common.saving : text.confirm}</button>
-              <button type="button" className="btn-secondary" onClick={() => { setRows(null); setError(""); }}>{text.cancelImport}</button>
+              <button type="button" className="btn-secondary btn-quiet" onClick={() => { setRows(null); setError(""); }}>{text.cancelImport}</button>
             </div>
           </fieldset>
-        </div>
+        </section>
       )}
       {rows !== null && error && <p className="error" role="alert">{error}</p>}
     </section>
