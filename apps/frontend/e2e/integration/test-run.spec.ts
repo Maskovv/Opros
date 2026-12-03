@@ -132,6 +132,18 @@ test("QR, separate consent, shared run, retries and role restrictions", async ({
     await expect(presentation.getByRole("heading", { name: "Облако слов" })).toBeVisible({ timeout: 22_000 });
     await expect(presentation.getByText("практика", { exact: true })).toBeVisible();
     await expect(qr).toHaveCount(0);
+    const resultsPath = `**/api/admin/tests/${id}/results`;
+    await presentation.route(resultsPath, async (route) => {
+      const response = await route.fetch();
+      const result = await response.json();
+      await route.fulfill({ response, json: { ...result, submitted: 2,
+        words: [{ word: "огонь", count: 2 }, ...result.words] } });
+    });
+    await expect(presentation.getByText("огонь", { exact: true })).toBeVisible();
+    await expect(presentation.getByText("Отправок: 2")).toBeVisible();
+    expect(await presentation.getByText("огонь", { exact: true }).evaluate((word) => parseFloat(getComputedStyle(word).fontSize)))
+      .toBeGreaterThan(await presentation.getByText("практика", { exact: true }).evaluate((word) => parseFloat(getComputedStyle(word).fontSize)));
+    await presentation.unroute(resultsPath);
     await presentation.getByRole("button", { name: "Подготовить новый запуск" }).click();
     await expect(qr).toBeVisible();
     const nextLink = await publicLink.getAttribute("href");

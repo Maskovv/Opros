@@ -42,4 +42,6 @@ test("accepts one to three words and a host-finish submission", () => {
   for (const words of [[], ["два слова"], ["а".repeat(31)], ["а", "б", "в", "г"]]) {
     expect(testSubmissionSchema.safeParse({ ...input, words }).success).toBe(false);
   }
+  expect(testSubmissionSchema.safeParse({ ...input, words: ["Огонь", " огонь "] }).success).toBe(false);
+  expect(testSubmissionSchema.safeParse({ ...input, words: ["По-новому", "по‑новому"] }).success).toBe(false);
 });

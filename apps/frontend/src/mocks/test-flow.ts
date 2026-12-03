@@ -8,10 +8,10 @@ import { testFlowText } from "../content/test-flow";
 import { createRespondentCode, isRespondentCode } from "../lib/respondent-code";
 import { aggregateQuestion } from "../lib/result-distribution";
 import { testResultsSchema } from "../schemas/results";
-import { isValidTestAnswer, testSubmissionSchema, validateBlockAnswers } from "../schemas/test-flow";
+import { isValidTestAnswer, normalizeCloudWord, testSubmissionSchema, validateBlockAnswers } from "../schemas/test-flow";
 import type { TestBuilderApi } from "../types/test-builder";
 import type { SessionResponse } from "../types/auth";
-import type { PublicTest, RespondentResult, TestFlowApi, TestRun } from "../types/test-flow";
+import type { PublicTest, RespondentResult, TestFlowApi, TestRun, TestSubmission } from "../types/test-flow";
 import { demoResults } from "./demo-results";
 
 const demoTest: PublicTest = {
@@ -37,7 +37,8 @@ export function createMockTestFlow(
   getSession: () => Promise<SessionResponse | null>,
   generateCode = createRespondentCode,
 ): TestFlowApi {
-  const attempts = new Map<string, { run: TestRun; accountId: string; version: string; submitted: boolean }>();
+  const attempts = new Map<string, { run: TestRun; accountId: string; version: string;
+    submitted?: Pick<TestSubmission, "answers" | "words"> }>();
   const responses = new Map<string, RespondentResult & { runId: string; words?: string[] }>();
   const latestRuns = new Map<string, TestRun>();
   let lastReceipt = false;
@@ -94,9 +95,8 @@ export function createMockTestFlow(
       const answers = submitted.map((response) => response.answers);
       const counts = new Map<string, number>();
       for (const { words } of submitted) {
-        for (const word of words ?? []) {
-          const normalized = word.normalize("NFC").toLowerCase().replaceAll("‑", "-");
-          counts.set(normalized, (counts.get(normalized) ?? 0) + 1);
+        for (const word of new Set((words ?? []).map(normalizeCloudWord))) {
+          counts.set(word, (counts.get(word) ?? 0) + 1);
         }
       }
       return testResultsSchema.parse({
@@ -142,8 +142,13 @@ export function createMockTestFlow(
       const run = Array.from(latestRuns.values()).find(({ id }) => id === runId);
       if (!run) throw new ApiError("TEST_NOT_FOUND", 404);
       if (run.finishRequestedAtMs !== undefined || Date.now() >= run.deadlineMs) throw new ApiError("TEST_CLOSED", 409);
+      const previous = Array.from(attempts.entries()).find(([, attempt]) => attempt.run.id === runId && attempt.accountId === user.id);
+      if (previous) {
+        if (previous[1].submitted) throw new ApiError("TEST_ALREADY_SUBMITTED", 409);
+        return { id: previous[0], run: structuredClone(run) };
+      }
       const id = createId();
-      attempts.set(id, { run, accountId: user.id, version: consentVersion, submitted: false });
+      attempts.set(id, { run, accountId: user.id, version: consentVersion });
       return { id, run: structuredClone(run) };
     },
     async submit(input) {
@@ -156,7 +161,14 @@ export function createMockTestFlow(
       }
       if (attempt.accountId !== user.id) throw new ApiError("FORBIDDEN", 403);
       if (payload.consentVersion !== attempt.version) throw new ApiError("CONSENT_VERSION_INVALID", 400);
-      if (attempt.submitted) return;
+      if (attempt.submitted) {
+        if (JSON.stringify(attempt.submitted.answers) !== JSON.stringify(payload.answers)
+          || JSON.stringify(attempt.submitted.words) !== JSON.stringify(payload.words)) {
+          throw new ApiError("TEST_ALREADY_SUBMITTED", 409);
+        }
+        lastReceipt = true;
+        return;
+      }
       const isExpired = receivedAt >= attempt.run.deadlineMs;
       const finishClosed = attempt.run.submissionClosesAtMs;
       const validTime = finishClosed === undefined
@@ -180,7 +192,7 @@ export function createMockTestFlow(
       while (responses.has(code)) code = generateCode();
       responses.set(code, { code, test, runId: attempt.run.id, answers: payload.answers,
         ...(payload.words ? { words: payload.words } : {}) });
-      attempt.submitted = true;
+      attempt.submitted = { answers: payload.answers, words: payload.words };
       lastReceipt = true;
     },
     hasReceipt: () => lastReceipt,

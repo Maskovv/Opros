@@ -132,6 +132,9 @@ test("результаты проведённого теста обновляю�
   await expect(page.getByText(prompt, { exact: true })).toBeVisible();
   await page.getByLabel("Слово 1", { exact: true }).fill("Практика");
   await page.getByRole("button", { name: "Добавить слово", exact: true }).click();
+  await page.getByLabel("Слово 2", { exact: true }).fill("практика");
+  await page.getByRole("button", { name: "Отправить ответы" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Слова должны быть разными. Введите каждое слово только один раз.");
   await page.getByLabel("Слово 2", { exact: true }).fill("Вдохновение");
   await page.getByRole("button", { name: "Отправить ответы" }).click();
   await expect(page.getByRole("heading", { name: "Спасибо за ответы" })).toBeVisible();

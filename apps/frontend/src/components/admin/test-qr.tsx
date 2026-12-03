@@ -150,7 +150,7 @@ function Presentation({ api, slug, title, headingId, origin, demo, close }: {
   const showCloud = ended && run.data?.showWordCloud === true;
   const result = useQuery({ queryKey: testResultsQueryKey(slug), queryFn: () => api.getResults(slug),
     enabled: showCloud, retry: false,
-    refetchInterval: ({ state }) => showCloud && state.data?.status !== "finished" ? 1000 : false });
+    refetchInterval: showCloud ? 1500 : false });
 
   async function cacheRun(updated: TestRun) {
     await client.cancelQueries({ queryKey: key });
@@ -179,7 +179,10 @@ function Presentation({ api, slug, title, headingId, origin, demo, close }: {
       <h2>{resultsText.words}</h2>
       {result.isError ? <><p role="alert">{resultsText.error}</p>
         <button type="button" className="btn-secondary" onClick={() => void result.refetch()}>{resultsText.retry}</button></>
-        : result.data?.status === "finished" ? <WordCloud words={result.data.words} />
+        : result.data?.status === "finished" ? <>
+          <p className="support">{resultsText.submissions(result.data.submitted)}</p>
+          <WordCloud words={result.data.words} />
+        </>
         : <p role="status">{resultsText.loading}</p>}
     </section> : ended ? <p role="status">{text.closed}</p>
       : canShowQr ? <QrCanvas url={new URL(href, origin).href} />

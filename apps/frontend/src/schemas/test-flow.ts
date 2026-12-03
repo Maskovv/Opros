@@ -18,7 +18,17 @@ export const testAnswerSchema = z.discriminatedUnion("type", [
 ]).refine((answer) => answer.type !== "yes_no" || (answer.value === "other") === Boolean(answer.other));
 
 export const wordCloudWordSchema = z.string().trim().max(MAX_WORD_CLOUD_WORD_LENGTH).regex(/^\p{L}+(?:[-‑]\p{L}+)*$/u);
-export const wordCloudWordsSchema = z.array(wordCloudWordSchema).min(1).max(MAX_WORD_CLOUD_WORDS);
+const storedWordCloudWordsSchema = z.array(wordCloudWordSchema).min(1).max(MAX_WORD_CLOUD_WORDS);
+
+export function normalizeCloudWord(word: string) {
+  return word.trim().normalize("NFC").toLowerCase().replaceAll("‑", "-");
+}
+
+export function hasRepeatedCloudWords(words: string[]) {
+  return new Set(words.map(normalizeCloudWord)).size !== words.length;
+}
+
+export const wordCloudWordsSchema = storedWordCloudWordsSchema.refine((words) => !hasRepeatedCloudWords(words));
 
 export const testSubmissionSchema = z.strictObject({
   slug: text, runId: text, attemptId: text, consent: z.literal(true), consentVersion: text,
@@ -51,7 +61,7 @@ export const respondentResultSchema = z.strictObject({
       label: text, value: z.string(), visibility: z.enum(["email", "phone"]).optional(),
     })),
   })),
-  tests: z.array(z.strictObject({ test: snapshotSchema, answers: z.array(testAnswerSchema), words: wordCloudWordsSchema.optional() })),
+  tests: z.array(z.strictObject({ test: snapshotSchema, answers: z.array(testAnswerSchema), words: storedWordCloudWordsSchema.optional() })),
 });
 export const recentRespondentsSchema = z.array(z.strictObject({
   code: respondentCodeSchema, runId: text.nullable(), testTitle: text,

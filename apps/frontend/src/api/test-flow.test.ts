@@ -58,12 +58,16 @@ test("rejects unknown answers, outdated consent and incomplete manual attempts",
 test("regenerates the respondent code after a collision", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   const generate = vi.fn().mockReturnValueOnce("R-AAAAAA").mockReturnValueOnce("R-AAAAAA").mockReturnValueOnce("R-BBBBBB");
-  const api = createMockTestFlow(null, adminSession, generate);
+  let accountId = "first";
+  const api = createMockTestFlow(null, async () => ({ user: { role: "admin", id: accountId } }), generate);
   const run = await api.startRun(DEMO_TEST_SLUG);
   const first = await attemptInput(api, run.id);
+  accountId = "second";
   const second = await attemptInput(api, run.id);
   vi.setSystemTime(run.deadlineMs);
+  accountId = "first";
   await api.submit(first);
+  accountId = "second";
   await api.submit(second);
   expect(await api.listRecentRespondentCodes()).toEqual([
     expect.objectContaining({ code: "R-BBBBBB" }), expect.objectContaining({ code: "R-AAAAAA" }),
@@ -81,18 +85,22 @@ test("startsOnlyForAdmin", async () => {
 
 test("finishing closes entry immediately and saves one partial submission before the original deadline", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
-  const api = createMockTestFlow(null, adminSession);
+  let accountId = "first";
+  const api = createMockTestFlow(null, async () => ({ user: { role: "admin", id: accountId } }));
   const run = await api.startRun(DEMO_TEST_SLUG);
   const submission = await attemptInput(api, run.id);
+  accountId = "late";
   const late = await attemptInput(api, run.id);
   vi.setSystemTime(run.deadlineMs - 2000);
   const finished = await api.finishRun(DEMO_TEST_SLUG, run.id);
   expect(finished.submissionClosesAtMs).toBe(run.deadlineMs);
   await expect(api.finishRun(DEMO_TEST_SLUG, run.id)).resolves.toEqual(finished);
   await expect(api.beginAttempt(run.id, true, MOCK_CONSENT_VERSION)).rejects.toMatchObject({ code: "TEST_CLOSED" });
+  accountId = "first";
   await api.submit({ ...submission, reason: "host_finish" });
   vi.setSystemTime(run.deadlineMs);
   await expect(api.submit({ ...submission, reason: "host_finish" })).resolves.toBeUndefined();
+  accountId = "late";
   await expect(api.submit({ ...late, reason: "host_finish" })).rejects.toMatchObject({ code: "TEST_TIME_CONFLICT" });
   expect(await api.listRecentRespondentCodes()).toHaveLength(1);
 });
