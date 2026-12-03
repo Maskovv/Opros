@@ -29,9 +29,10 @@ body {
   padding: clamp(24px, 6vw, 48px) var(--site-content-gutter);
 }
 .public-test-layout {
-  max-width: 720px;
+  max-width: 640px;
   margin-inline: auto;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 .panel {
@@ -89,15 +90,17 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px
 .support { color: var(--muted); }
 .error { color: var(--error); }
 
-.test-flow-panel { max-width: 640px; }
+.test-flow-panel { width: 100%; max-width: 640px; min-width: 0; }
+.test-waiting-panel { gap: 8px; }
 .test-flow-progress, .test-flow-actions, .test-flow-scale {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
-.test-flow-progress { justify-content: space-between; }
+.test-flow-progress { justify-content: space-between; column-gap: 16px; }
 .test-flow-progress h2, .test-flow-question legend { font-weight: 600; }
+.test-flow-progress h2[tabindex="-1"]:focus { outline: none; }
 .test-flow-progress [role="timer"] { font-variant-numeric: tabular-nums; }
 .test-flow-actions { justify-content: flex-end; }
 .test-flow-fields { display: grid; gap: 16px; }
@@ -173,7 +176,7 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px
 .test-finish-dialog p { margin-block-start: 8px; }
 .test-qr-actions { justify-content: center; }
 .test-qr-content [role="timer"] { font-weight: 600; }
-.test-qr-cloud { display: grid; gap: 16px; width: min(100%, 640px); min-width: 0; }
+.test-qr-cloud { display: grid; gap: 16px; width: min(100%, 960px); min-width: 0; }
 .respondent-form {
   inline-size: min(100%, 360px);
   min-inline-size: 0;

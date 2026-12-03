@@ -107,17 +107,37 @@
 .results-table thead th:not(:first-child) { text-align: end; }
 .results-table tbody th { font-weight: 400; }
 .result-table-button { justify-self: start; }
+.result-word-cloud-frame {
+  width: 100%;
+  min-width: 0;
+  container-type: inline-size;
+}
 .result-word-cloud {
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  align-content: center;
+  justify-content: center;
   flex-wrap: wrap;
-  gap: 8px 16px;
-  padding: 12px 0;
+  gap: 8px clamp(8px, 2cqi, 24px);
+  min-block-size: clamp(128px, 32cqi, 320px);
+  max-inline-size: 64rem;
+  margin: 0 auto;
+  padding: 16px 0;
   list-style: none;
+  text-align: center;
 }
-.result-word-cloud li { display: inline-flex; align-items: baseline; gap: 8px; overflow-wrap: anywhere; min-width: 0; }
-@media (min-width: 769px) {
-  .result-word-vertical { writing-mode: vertical-rl; }
+.result-word-cloud li {
+  position: relative;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  font-size: calc(clamp(1rem, 3.2cqi, 2rem) * var(--word-scale));
+  font-weight: 750;
+  line-height: 1;
+  color: var(--word-color);
+}
+@container (min-width: 640px) {
+  .result-word-vertical > span:first-child { writing-mode: vertical-rl; }
 }
 
 .results-presentation { min-height: 100%; }

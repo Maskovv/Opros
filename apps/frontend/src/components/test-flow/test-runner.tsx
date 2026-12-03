@@ -43,24 +43,24 @@ function TestAccess({ slug, api, after }: { slug: string; api: TestFlowApi; afte
     <Link className="btn-primary test-flow-sign-in" href={authPagePath("/login", next)}>{text.signIn}</Link>
   </section>;
   return <div className="public-test-layout">
-    <BackLink href={roleHome(session.data.user.role)}>{common.back}</BackLink>
-    <TestLoader key={session.data.user.id} slug={slug} api={api} after={after} />
+    <TestLoader key={session.data.user.id} slug={slug} api={api} after={after} backHref={roleHome(session.data.user.role)} />
   </div>;
 }
 
-function TestLoader({ slug, api, after }: { slug: string; api: TestFlowApi; after?: string }) {
+function TestLoader({ slug, api, after, backHref }: { slug: string; api: TestFlowApi; after?: string; backHref: string }) {
   const query = useQuery({ queryKey: ["public-test", slug], queryFn: () => api.getTest(slug),
     retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false });
   if (query.isPending) return <section className="panel" role="status">{text.loading}</section>;
   if (query.isError) return <section className="panel">
+    <BackLink href={backHref}>{common.back}</BackLink>
     <h1>{text.title}</h1><p role="alert">{text.loadFailure}</p>
     <button type="button" className="btn-primary" onClick={() => void query.refetch()}>{text.retry}</button>
   </section>;
-  if (!query.data) return <section className="panel"><h1>{text.title}</h1><p>{text.unavailable}</p></section>;
-  return <TestStart test={query.data} api={api} after={after} />;
+  if (!query.data) return <section className="panel"><BackLink href={backHref}>{common.back}</BackLink><h1>{text.title}</h1><p>{text.unavailable}</p></section>;
+  return <TestStart test={query.data} api={api} after={after} backHref={backHref} />;
 }
 
-function TestStart({ test, api, after }: { test: PublicTest; api: TestFlowApi; after?: string }) {
+function TestStart({ test, api, after, backHref }: { test: PublicTest; api: TestFlowApi; after?: string; backHref: string }) {
   const [consent, setConsent] = useState(false);
   const [ready, setReady] = useState(false);
   const [now, setNow] = useState(Date.now);
@@ -89,16 +89,20 @@ function TestStart({ test, api, after }: { test: PublicTest; api: TestFlowApi; a
     return () => window.clearTimeout(timeout);
   }, [ready, consent, runId, closed, join.isIdle]);
 
-  if (attempt) return <TestAttempt api={api} attempt={attempt} version={version} />;
+  if (attempt) return <TestAttempt api={api} attempt={attempt} version={version} backHref={backHref} />;
+  if (ready && !closed && !join.isError) return <section className="panel test-flow-panel test-waiting-panel" role="status">
+    <h1>{text.waitingTitle}</h1><p>{text.waitingWithConsent}</p>
+  </section>;
   const displayed = current?.test ?? test;
   const entryPath = testEntryPath(test.slug, after);
   return <section className="panel test-flow-panel">
+    <BackLink href={backHref}>{common.back}</BackLink>
     <h1>{displayed.title}</h1><p>{text.duration(displayed.durationMinutes)}</p>
     {closed && <p role="status">{text.closed}</p>}
     {!closed && run.isPending && <p role="status">{text.loading}</p>}
     {!closed && run.isError && <p role="alert" className="error">{text.loadFailure}</p>}
     {!closed && !run.isPending && !run.isError && <>
-    {!runId && <p role="status">{ready && consent ? text.waitingWithConsent : text.waiting}</p>}
+    {!runId && <p role="status">{text.waiting}</p>}
     <form className="form" onSubmit={(event) => {
       event.preventDefault();
       if (!consent || !version.trim() || join.isPending) return;
@@ -130,8 +134,8 @@ function TestStart({ test, api, after }: { test: PublicTest; api: TestFlowApi; a
   </section>;
 }
 
-function TestAttempt({ api, attempt, version }: {
-  api: TestFlowApi; attempt: StartedAttempt; version: string;
+function TestAttempt({ api, attempt, version, backHref }: {
+  api: TestFlowApi; attempt: StartedAttempt; version: string; backHref: string;
 }) {
   const { test, id: runId, deadlineMs: deadline } = attempt.run;
   const router = useRouter();
@@ -250,6 +254,7 @@ function TestAttempt({ api, attempt, version }: {
 
   const clock = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`;
   return <section className="panel test-flow-panel">
+    <BackLink href={backHref}>{common.back}</BackLink>
     <h1>{test.title}</h1>
     <div className="test-flow-progress">
       <h2 ref={progress} tabIndex={-1}>{wordQuestion ? text.wordsTitle : text.block(index + 1, total)}</h2>
@@ -262,7 +267,7 @@ function TestAttempt({ api, attempt, version }: {
           invalid={invalid.includes(question.id)} change={update} />)}
         {wordQuestion && <fieldset className="field" aria-describedby="word-cloud-hint">
           <legend>{wordQuestion.prompt}</legend>
-          <p className="support" id="word-cloud-hint">{text.wordHint(MAX_WORD_CLOUD_WORDS, MAX_WORD_CLOUD_WORD_LENGTH)}</p>
+          <p className="support" id="word-cloud-hint">{text.wordHint(MAX_WORD_CLOUD_WORDS, MAX_WORD_CLOUD_WORD_LENGTH)} {text.wordVisibility}</p>
           {wordFields.map((word, position) => <label key={position} className="field">
             {text.wordLabel(position + 1)}
             <input type="text" maxLength={MAX_WORD_CLOUD_WORD_LENGTH} value={word} autoComplete="off"

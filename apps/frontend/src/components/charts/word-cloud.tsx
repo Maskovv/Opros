@@ -1,30 +1,28 @@
-"use client";
-
-import { useState } from "react";
+import type { CSSProperties } from "react";
 import { resultsText as text } from "../../content/results";
-import { chartColor } from "../../lib/chartPalette";
 import type { WordFrequency } from "../../types/results";
 
 export function WordCloud({ words }: { words: WordFrequency[] }) {
-  const [table, setTable] = useState(false);
   if (words.length === 0) return <p>{text.noWords}</p>;
-  const ranked = [...words].sort((a, b) => b.count - a.count);
+  const ranked = [...words].sort((a, b) => b.count - a.count || a.word.localeCompare(b.word, "ru"));
   const max = ranked[0].count;
+  const min = ranked[ranked.length - 1].count;
 
-  return <div className="result-chart">
-    <button type="button" className="btn-secondary result-table-button" onClick={() => setTable(!table)}>
-      {table ? text.words : text.table}
-    </button>
-    {table ? <table className="results-table">
-      <caption className="sr-only">{text.words}</caption>
-      <thead><tr><th scope="col">{text.word}</th><th scope="col">{text.mentions}</th></tr></thead>
-      <tbody>{ranked.map(({ word, count }) => <tr key={word}><th scope="row">{word}</th><td>{count}</td></tr>)}</tbody>
-    </table> : <ul className="result-word-cloud">
-      {ranked.map(({ word, count }, index) => <li key={word} style={{ fontSize: `${1 + count / max}em` }}>
-        <span className="result-swatch" aria-hidden="true" style={{ backgroundColor: chartColor(index) }} />
-        <span className={(index + 1) % 3 === 0 && word.length <= 8 ? "result-word-vertical" : undefined}>{word}</span>
-        <span className="sr-only">, {text.mentions}: {count}</span>
-      </li>)}
-    </ul>}
+  return <div className="result-word-cloud-frame">
+    <ul className="result-word-cloud" role="list" aria-label={text.words}>
+      {ranked.map(({ word, count }, index) => {
+        const weight = max === min ? (ranked.length === 1 ? 1 : 0.4) : Math.sqrt((count - min) / (max - min));
+        const order = index % 2 ? -(index + 1) / 2 : index / 2;
+        const vertical = ranked.length >= 7 && index >= 3 && index % 4 === 3 && word.length <= 9;
+        const style = {
+          "--word-scale": 1 + weight * 2.4,
+          "--word-color": `var(--cloud-ink-${index % 6 + 1})`,
+          order,
+        } as CSSProperties;
+        return <li key={word} style={style} className={vertical ? "result-word-vertical" : undefined}>
+          <span>{word}</span><span className="sr-only">, {text.mentions}: {count}</span>
+        </li>;
+      })}
+    </ul>
   </div>;
 }

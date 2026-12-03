@@ -95,7 +95,7 @@ export function createMockTestFlow(
       const counts = new Map<string, number>();
       for (const { words } of submitted) {
         for (const word of words ?? []) {
-          const normalized = word.toLocaleLowerCase("ru-RU");
+          const normalized = word.normalize("NFC").toLowerCase().replaceAll("‑", "-");
           counts.set(normalized, (counts.get(normalized) ?? 0) + 1);
         }
       }

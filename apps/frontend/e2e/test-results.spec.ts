@@ -61,8 +61,22 @@ test("демо показывает шесть диаграмм, таблицы 
   await page.keyboard.press("ArrowRight");
   await expect(dialog.getByRole("heading", { name: "Облако слов" })).toBeFocused();
   await expect(dialog.getByRole("button", { name: "Далее" })).toBeDisabled();
-  await dialog.getByRole("button", { name: "Показать как таблицу" }).click();
-  await expect(dialog.getByRole("row", { name: "практика 11" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Показать как таблицу" })).toHaveCount(0);
+  const cloud = dialog.getByRole("list", { name: "Облако слов" });
+  await expect(cloud.getByRole("listitem")).toHaveCount(7);
+  const frequent = cloud.getByText("практика", { exact: true });
+  const rare = cloud.getByText("знакомства", { exact: true });
+  for (const width of [360, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expect(frequent).toBeVisible();
+      await expect(rare).toBeVisible();
+      expect(await frequent.evaluate((word) => parseFloat(getComputedStyle(word).fontSize)))
+        .toBeGreaterThan(await rare.evaluate((word) => parseFloat(getComputedStyle(word).fontSize)));
+      expect(await dialog.evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+  }
   await page.keyboard.press("Escape");
   await expect(dialog).not.toBeVisible();
   await expect(present).toBeFocused();
@@ -126,9 +140,8 @@ test("результаты проведённого теста обновляю�
   }
   await expect(dialog).not.toContainText(code);
   await dialog.getByRole("button", { name: "Далее" }).click();
-  await dialog.getByRole("button", { name: "Показать как таблицу" }).click();
-  await expect(dialog.getByRole("row", { name: "практика 1" })).toBeVisible();
-  await expect(dialog.getByRole("row", { name: "вдохновение 1" })).toBeVisible();
+  await expect(dialog.getByText("практика", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("вдохновение", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Выйти из показа" }).click();
   await expect(dialog).not.toBeVisible();
 

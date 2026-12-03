@@ -39,7 +39,6 @@ export const resultsText = {
   table: "Показать как таблицу",
   graphic: "Показать диаграмму",
   words: "Облако слов",
-  word: "Слово",
   mentions: "Упоминания",
   noWords: "Для облака пока нет данных.",
   respondents: "Коды участников",

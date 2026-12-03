@@ -38,6 +38,12 @@
   --admin-status-open-text: light-dark(var(--accent), #c2dfd7);
   --admin-status-closed-bg: var(--admin-raised);
   --admin-status-closed-text: light-dark(var(--admin-disabled-text), var(--admin-muted));
+  --cloud-ink-1: light-dark(#1e6356, #91d4be);
+  --cloud-ink-2: light-dark(#703e78, #e0b3eb);
+  --cloud-ink-3: light-dark(#864b18, #f4bf77);
+  --cloud-ink-4: light-dark(#345c91, #a9cef7);
+  --cloud-ink-5: light-dark(#8b3e50, #ffb2bf);
+  --cloud-ink-6: light-dark(#435b2a, #c0d990);
 }
 @media (prefers-color-scheme: dark) {
   :root {
