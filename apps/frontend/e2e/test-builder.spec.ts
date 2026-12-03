@@ -68,7 +68,14 @@ test("администратор собирает тест, сохраняет �
   await expect(second.locator("ol > li")).toHaveCount(2);
 
   await page.getByLabel("Показать облако слов в конце теста").check();
-  await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+  const cloud = page.getByRole("region", { name: "Облако слов", exact: true });
+  const cloudPrompt = cloud.getByLabel("Вопрос для облака слов");
+  const save = page.getByRole("button", { name: "Сохранить", exact: true });
+  await expect(cloudPrompt).toBeVisible();
+  await save.click();
+  await expect(cloud.getByText("Введите вопрос для облака слов.")).toBeVisible();
+  await cloudPrompt.fill("Какими словами вы опишете занятие?");
+  await save.click();
   await expect(page).toHaveURL(/\/admin\/tests\/[a-f0-9-]+$/);
   const savedUrl = page.url();
   const id = new URL(savedUrl).pathname.split("/").at(-1);
@@ -85,6 +92,7 @@ test("администратор собирает тест, сохраняет �
   await expect(page.getByLabel("Название теста")).toHaveValue("Обратная связь после занятия");
   await expect(page.getByLabel("Длительность в минутах")).toHaveValue("10");
   await expect(page.getByLabel("Показать облако слов в конце теста")).toBeChecked();
+  await expect(cloudPrompt).toHaveValue("Какими словами вы опишете занятие?");
   await expect(first.locator("ol > li").first()).toContainText(group);
   await expect(second.locator("ol > li").nth(0)).toContainText(schedule);
   await expect(second.locator("ol > li").nth(1)).toContainText(topics);

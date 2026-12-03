@@ -32,6 +32,7 @@ export function createTestFlowApi(fetcher: typeof fetch = (...args) => fetch(...
     getRun: (slug) => find(apiPaths.publicRun(slug), get, testRunSchema),
     getResults: (id) => find(apiPaths.results(id), get, testResultsSchema),
     startRun: (slug) => read(apiPaths.startRun(slug), { method: "POST" }, 201, testRunSchema),
+    finishRun: (slug, id) => read(apiPaths.finishRun(slug, id), { method: "POST" }, 200, testRunSchema),
     beginAttempt: (id, consent, consentVersion) => read(apiPaths.attempts(id),
       jsonRequest("POST", parseBody(consentRequestSchema, { consent, consentVersion })), 201, testAttemptSchema),
     async submit(input) {

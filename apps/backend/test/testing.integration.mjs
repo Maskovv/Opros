@@ -137,12 +137,18 @@ test(
       "not_started",
     );
 
+    const beforeStart = Date.now();
     const [{ body: run }, { body: sameRun }] = await Promise.all([
       start(),
       start(),
     ]);
     assert.equal(run.id, sameRun.id);
     assert.equal(run.deadlineMs, sameRun.deadlineMs);
+    assert.ok(
+      run.startedAtMs >= beforeStart - 1000 &&
+        run.startedAtMs <= Date.now() + 1000,
+      "The run must start at the current Unix time regardless of the database time zone",
+    );
     assert.equal(run.deadlineMs - run.startedAtMs, 300_000);
     const readRun = (cookie) => request(`${publicPath}/run`, 200, { cookie });
     const [{ body: runForFirst }, { body: runForSecond }] = await Promise.all([
@@ -154,8 +160,8 @@ test(
     assert.deepEqual(runForSecond.test.blocks, []);
 
     const joinPath = `/tests/runs/${run.id}/attempts`;
-    const join = (cookie) =>
-      request(joinPath, 201, { method: "POST", body: consent, cookie });
+    const join = (cookie, status = 201) =>
+      request(joinPath, status, { method: "POST", body: consent, cookie });
     await request(joinPath, 400, {
       method: "POST",
       cookie: first,
@@ -205,6 +211,10 @@ test(
     await submit(payload, second, 403);
     await submit({ ...payload, reason: "expired" }, first, 409);
     await Promise.all([submit(payload, first), submit(payload, first)]);
+    const alreadySubmitted = await join(first, 409);
+    assert.equal(alreadySubmitted.body.error.code, "TEST_ALREADY_SUBMITTED");
+    const different = await submit({ ...payload, answers: [{ ...answers[0], value: "Другой ответ" }] }, first, 409);
+    assert.equal(different.body.error.code, "TEST_ALREADY_SUBMITTED");
     assert.equal(
       (await request(resultsPath, 200, { cookie: admin })).body.status,
       "running",
@@ -295,6 +305,156 @@ test(
         nextRecent.some((row) => row.runId === run.id),
         false,
       );
+    }
+  },
+);
+
+test(
+  "the host closes admission and collects cloud-only words during the grace period",
+  { skip },
+  async () => {
+    const consent = { consent: true, consentVersion };
+    const register = () =>
+      request("/auth/register", 201, {
+        method: "POST",
+        body: {
+          email: `${randomUUID()}@example.invalid`,
+          password: randomUUID(),
+          ...consent,
+        },
+      });
+    const [
+      { cookie: admin },
+      { cookie: first },
+      { cookie: second },
+      { cookie: third },
+      { cookie: fourth },
+      { cookie: fifth },
+      { cookie: afterCutoff },
+      { cookie: late },
+    ] = await Promise.all([
+      request("/auth/login", 200, {
+        method: "POST",
+        body: { email: adminEmail, password: adminPassword },
+      }),
+      register(),
+      register(),
+      register(),
+      register(),
+      register(),
+      register(),
+      register(),
+    ]);
+    const blockId = randomUUID();
+    const questionId = randomUUID();
+    const wordCloud = { prompt: "Опишите встречу одним словом" };
+    const { body: saved } = await request("/admin/tests", 201, {
+      method: "POST",
+      cookie: admin,
+      body: {
+        title: "Проверка облака слов",
+        showWordCloud: true,
+        wordCloud,
+        durationMinutes: 5,
+        blocks: [
+          {
+            id: blockId,
+            questions: [
+              { id: questionId, type: "open", text: "Как прошла встреча?" },
+            ],
+          },
+        ],
+      },
+    });
+    assert.equal(
+      (await request(`/tests/${saved.id}`, 200)).body.wordCloud,
+      undefined,
+    );
+    const { body: run } = await request(`/admin/tests/${saved.id}/runs`, 201, {
+      method: "POST",
+      cookie: admin,
+    });
+    const joinPath = `/tests/runs/${run.id}/attempts`;
+    const join = (cookie, status = 201) =>
+      request(joinPath, status, { method: "POST", cookie, body: consent });
+    const [{ body: firstAttempt }, { body: secondAttempt }, { body: thirdAttempt },
+      { body: fourthAttempt }, { body: fifthAttempt }, { body: afterCutoffAttempt }] = await Promise.all(
+      [first, second, third, fourth, fifth, afterCutoff].map((cookie) => join(cookie)),
+    );
+    assert.deepEqual(firstAttempt.run.test.wordCloud, wordCloud);
+    assert.equal(
+      (await request(`/tests/${saved.id}/run`, 200, { cookie: late })).body.test
+        .wordCloud,
+      undefined,
+    );
+
+    const finishPath = `/admin/tests/${saved.id}/runs/${run.id}/finish`;
+    await request(finishPath, 403, { method: "POST", cookie: first });
+    const { body: finish } = await request(finishPath, 200, {
+      method: "POST",
+      cookie: admin,
+    });
+    const { body: repeat } = await request(finishPath, 200, {
+      method: "POST",
+      cookie: admin,
+    });
+    assert.ok(finish.finishRequestedAtMs >= run.startedAtMs);
+    assert.equal(
+      finish.submissionClosesAtMs,
+      Math.min(run.deadlineMs, finish.finishRequestedAtMs + 15_000),
+    );
+    assert.equal(repeat.submissionClosesAtMs, finish.submissionClosesAtMs);
+    await join(late, 409);
+    const resultsPath = `/admin/tests/${saved.id}/results`;
+    const { body: finishing } = await request(resultsPath, 200, {
+      cookie: admin,
+    });
+    assert.equal(finishing.status, "finishing");
+    assert.equal(finishing.deadlineMs, finish.submissionClosesAtMs);
+
+    const submit = (attempt, cookie, fields, status = 204) =>
+      request("/tests/submissions", status, {
+        method: "POST",
+        cookie,
+        body: {
+          ...consent,
+          slug: saved.id,
+          runId: run.id,
+          attemptId: attempt.id,
+          reason: "host_finish",
+          answers: [],
+          ...fields,
+        },
+      });
+    const answer = { blockId, questionId, type: "open", value: "Практика" };
+    const firstAnswer = {
+      answers: [answer],
+      words: ["Огонь", "Вдохновение", "Диалог"],
+    };
+    await submit(firstAttempt, first, { words: ["Огонь", "огонь"] }, 400);
+    await submit(firstAttempt, first, firstAnswer);
+    await submit(firstAttempt, first, { words: ["Команда"] }, 409);
+    await submit(secondAttempt, second, { words: ["огонь", "Формат"] });
+    await submit(thirdAttempt, third, { words: ["ОГОНЬ"] });
+    await submit(fourthAttempt, fourth, { words: ["Лёд"] });
+    await submit(fifthAttempt, fifth, { words: ["Клавиатура"] });
+    if (databaseUrl) {
+      await expireRun(run.id);
+      await submit(afterCutoffAttempt, afterCutoff, { words: ["Примеры"] }, 409);
+      await submit(firstAttempt, first, firstAnswer);
+      const { body: results } = await request(resultsPath, 200, {
+        cookie: admin,
+      });
+      assert.equal(results.status, "finished");
+      assert.equal(results.submitted, 5);
+      assert.deepEqual(results.words, [
+        { word: "огонь", count: 3 },
+        { word: "вдохновение", count: 1 },
+        { word: "диалог", count: 1 },
+        { word: "клавиатура", count: 1 },
+        { word: "лёд", count: 1 },
+        { word: "формат", count: 1 },
+      ]);
     }
   },
 );

@@ -1,17 +1,17 @@
 import { parseBody } from "../api/admin-request";
 import { ApiError } from "../api/client";
 import { MOCK_CONSENT_VERSION } from "../config/auth";
-import { MIN_TEST_DURATION_MINUTES } from "../config/limits";
+import { MIN_TEST_DURATION_MINUTES, TEST_FINISH_GRACE_MS } from "../config/limits";
 import { DEMO_TEST_SLUG } from "../config/test-flow";
 import { DEMO_RESULTS_ID } from "../config/results";
 import { testFlowText } from "../content/test-flow";
 import { createRespondentCode, isRespondentCode } from "../lib/respondent-code";
 import { aggregateQuestion } from "../lib/result-distribution";
 import { testResultsSchema } from "../schemas/results";
-import { isValidTestAnswer, testSubmissionSchema, validateBlockAnswers } from "../schemas/test-flow";
+import { isValidTestAnswer, normalizeCloudWord, testSubmissionSchema, validateBlockAnswers } from "../schemas/test-flow";
 import type { TestBuilderApi } from "../types/test-builder";
 import type { SessionResponse } from "../types/auth";
-import type { PublicTest, RespondentResult, TestFlowApi, TestRun } from "../types/test-flow";
+import type { PublicTest, RespondentResult, TestFlowApi, TestRun, TestSubmission } from "../types/test-flow";
 import { demoResults } from "./demo-results";
 
 const demoTest: PublicTest = {
@@ -37,8 +37,9 @@ export function createMockTestFlow(
   getSession: () => Promise<SessionResponse | null>,
   generateCode = createRespondentCode,
 ): TestFlowApi {
-  const attempts = new Map<string, { run: TestRun; accountId: string; version: string; submitted: boolean }>();
-  const responses = new Map<string, RespondentResult & { runId: string }>();
+  const attempts = new Map<string, { run: TestRun; accountId: string; version: string;
+    submitted?: Pick<TestSubmission, "answers" | "words"> }>();
+  const responses = new Map<string, RespondentResult & { runId: string; words?: string[] }>();
   const latestRuns = new Map<string, TestRun>();
   let lastReceipt = false;
 
@@ -59,7 +60,8 @@ export function createMockTestFlow(
     try {
       const saved = await builder.get(slug);
       return {
-        test: { slug: saved.id, title: saved.title, durationMinutes: saved.durationMinutes, blocks: saved.blocks },
+        test: { slug: saved.id, title: saved.title, durationMinutes: saved.durationMinutes, blocks: saved.blocks,
+          ...(saved.wordCloud ? { wordCloud: saved.wordCloud } : {}) },
         showWordCloud: saved.showWordCloud,
       };
     } catch (error) {
@@ -85,11 +87,18 @@ export function createMockTestFlow(
       const run = latestRuns.get(id);
       const header = { id, title: run?.test.title ?? saved.test.title, demo: false };
       if (!run) return testResultsSchema.parse({ ...header, status: "not_started" });
-      if (Date.now() < run.deadlineMs) {
-        return testResultsSchema.parse({ ...header, status: "running", deadlineMs: run.deadlineMs });
+      const deadlineMs = run.submissionClosesAtMs ?? run.deadlineMs;
+      if (Date.now() < deadlineMs) {
+        return testResultsSchema.parse({ ...header, status: run.finishRequestedAtMs ? "finishing" : "running", deadlineMs });
       }
       const submitted = Array.from(responses.values()).filter(({ runId }) => runId === run.id);
       const answers = submitted.map((response) => response.answers);
+      const counts = new Map<string, number>();
+      for (const { words } of submitted) {
+        for (const word of new Set((words ?? []).map(normalizeCloudWord))) {
+          counts.set(word, (counts.get(word) ?? 0) + 1);
+        }
+      }
       return testResultsSchema.parse({
         ...header,
         status: "finished",
@@ -98,7 +107,7 @@ export function createMockTestFlow(
           id, questions: questions.map((question) => aggregateQuestion(id, question, answers)),
         })),
         showWordCloud: run.showWordCloud,
-        words: [],
+        words: Array.from(counts, ([word, count]) => ({ word, count })),
         codes: submitted.map(({ code }) => code),
       });
     },
@@ -108,10 +117,22 @@ export function createMockTestFlow(
       if (!snapshot) throw new ApiError("TEST_NOT_FOUND", 404);
       const now = Date.now();
       const previous = latestRuns.get(slug);
-      if (previous && now < previous.deadlineMs) return structuredClone(previous);
+      if (previous && now < (previous.submissionClosesAtMs ?? previous.deadlineMs)) return structuredClone(previous);
       const run = { id: createId(), slug, startedAtMs: now,
         deadlineMs: now + snapshot.test.durationMinutes * 60_000, ...snapshot };
       latestRuns.set(slug, run);
+      return structuredClone(run);
+    },
+    async finishRun(slug, runId) {
+      await requireAdmin();
+      const run = latestRuns.get(slug);
+      if (run?.id !== runId) throw new ApiError("TEST_NOT_FOUND", 404);
+      const now = Date.now();
+      if (run.finishRequestedAtMs === undefined) {
+        if (now >= run.deadlineMs) throw new ApiError("TEST_CLOSED", 409);
+        run.finishRequestedAtMs = now;
+        run.submissionClosesAtMs = Math.min(now + TEST_FINISH_GRACE_MS, run.deadlineMs);
+      }
       return structuredClone(run);
     },
     async beginAttempt(runId, consent, consentVersion) {
@@ -120,9 +141,14 @@ export function createMockTestFlow(
       if (consentVersion !== MOCK_CONSENT_VERSION) throw new ApiError("CONSENT_VERSION_INVALID", 400);
       const run = Array.from(latestRuns.values()).find(({ id }) => id === runId);
       if (!run) throw new ApiError("TEST_NOT_FOUND", 404);
-      if (Date.now() >= run.deadlineMs) throw new ApiError("TEST_CLOSED", 409);
+      if (run.finishRequestedAtMs !== undefined || Date.now() >= run.deadlineMs) throw new ApiError("TEST_CLOSED", 409);
+      const previous = Array.from(attempts.entries()).find(([, attempt]) => attempt.run.id === runId && attempt.accountId === user.id);
+      if (previous) {
+        if (previous[1].submitted) throw new ApiError("TEST_ALREADY_SUBMITTED", 409);
+        return { id: previous[0], run: structuredClone(run) };
+      }
       const id = createId();
-      attempts.set(id, { run, accountId: user.id, version: consentVersion, submitted: false });
+      attempts.set(id, { run, accountId: user.id, version: consentVersion });
       return { id, run: structuredClone(run) };
     },
     async submit(input) {
@@ -135,10 +161,24 @@ export function createMockTestFlow(
       }
       if (attempt.accountId !== user.id) throw new ApiError("FORBIDDEN", 403);
       if (payload.consentVersion !== attempt.version) throw new ApiError("CONSENT_VERSION_INVALID", 400);
-      if (attempt.submitted) return;
+      if (attempt.submitted) {
+        if (JSON.stringify(attempt.submitted.answers) !== JSON.stringify(payload.answers)
+          || JSON.stringify(attempt.submitted.words) !== JSON.stringify(payload.words)) {
+          throw new ApiError("TEST_ALREADY_SUBMITTED", 409);
+        }
+        lastReceipt = true;
+        return;
+      }
       const isExpired = receivedAt >= attempt.run.deadlineMs;
-      if (isExpired !== (payload.reason === "expired")) throw new ApiError("TEST_TIME_CONFLICT", 409);
+      const finishClosed = attempt.run.submissionClosesAtMs;
+      const validTime = finishClosed === undefined
+        ? payload.reason !== "host_finish" && isExpired === (payload.reason === "expired")
+        : payload.reason !== "expired" && receivedAt < finishClosed;
+      if (!validTime) throw new ApiError("TEST_TIME_CONFLICT", 409);
       const { test } = attempt.run;
+      if ((!test.wordCloud && payload.words) || (test.wordCloud && payload.reason === "manual" && !payload.words)) {
+        throw new ApiError("VALIDATION_ERROR", 400);
+      }
       if (payload.answers.some((answer) => {
         const question = test.blocks.find(({ id }) => id === answer.blockId)
           ?.questions.find(({ id }) => id === answer.questionId);
@@ -150,8 +190,9 @@ export function createMockTestFlow(
 
       let code = generateCode();
       while (responses.has(code)) code = generateCode();
-      responses.set(code, { code, test, runId: attempt.run.id, answers: payload.answers });
-      attempt.submitted = true;
+      responses.set(code, { code, test, runId: attempt.run.id, answers: payload.answers,
+        ...(payload.words ? { words: payload.words } : {}) });
+      attempt.submitted = { answers: payload.answers, words: payload.words };
       lastReceipt = true;
     },
     hasReceipt: () => lastReceipt,

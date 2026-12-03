@@ -3,10 +3,38 @@ import { test } from "node:test";
 import {
   aggregateQuestion,
   assertSubmissionAnswers,
+  assertSubmissionWords,
+  cloudWordFrequencies,
   parseDraft,
   parseSubmission,
   wordFrequencies,
 } from "./testing-domain";
+
+void test("counts all valid dedicated cloud words across submissions and combines case variants", () => {
+  assert.deepEqual(
+    cloudWordFrequencies([
+      ["Открытость", "Вдохновение", "Новаторство"],
+      ["открытость", "Смелость", "взаимопомощь"],
+    ]),
+    [
+      { word: "открытость", count: 2 },
+      { word: "вдохновение", count: 1 },
+      { word: "взаимопомощь", count: 1 },
+      { word: "новаторство", count: 1 },
+      { word: "смелость", count: 1 },
+    ],
+  );
+});
+
+void test("a historic response with repeated words contributes once per word", () => {
+  assert.deepEqual(
+    cloudWordFrequencies([["Огонь", "огонь", "Лёд"], ["ОГОНЬ"]]),
+    [
+      { word: "огонь", count: 2 },
+      { word: "лёд", count: 1 },
+    ],
+  );
+});
 
 const blockId = "c2dc89cb-9fef-45ef-b284-f5107c904f8b";
 const questionId = "c2dc89cb-9fef-45ef-b284-f5107c904f8c";
@@ -90,6 +118,55 @@ void test("submission rejects duplicate answers before checking for prior receip
       reason: "manual",
       answers: [answer, answer],
     }),
+  );
+});
+
+void test("validates one to three words and counts the cloud as a final block", () => {
+  const wordCloud = { prompt: "Опишите встречу одним словом" };
+  const snapshot = parseDraft({ ...draft, wordCloud });
+  assert.deepEqual(snapshot.wordCloud, wordCloud);
+  assert.throws(() => parseDraft({ ...draft, wordCloud: { prompt: " " } }));
+  const blocks = Array.from({ length: 10 }, (_, index) => ({
+    ...draft.blocks[0],
+    id: `c2dc89cb-9fef-45ef-b284-f5107c904f${String(index).padStart(2, "0")}`,
+  }));
+  assert.throws(() => parseDraft({ ...draft, blocks, wordCloud }));
+  assert.doesNotThrow(() =>
+    parseDraft({ ...draft, blocks: blocks.slice(1), wordCloud }),
+  );
+  const submission = {
+    slug: blockId,
+    runId: blockId,
+    attemptId: questionId,
+    consent: true,
+    consentVersion: "integration-v1",
+    reason: "host_finish",
+    answers: [],
+  };
+  for (const words of [
+    ["Практика"],
+    ["Практика", "Примеры"],
+    ["Практика", "Примеры", "Команда"],
+  ]) {
+    assert.deepEqual(parseSubmission({ ...submission, words }).words, words);
+  }
+  for (const words of [
+    [],
+    ["а", "б", "в", "г"],
+    ["я".repeat(31)],
+    ["два слова"],
+    [" "],
+    ["Огонь", " огонь "],
+    ["По-новому", "по‑новому"],
+  ]) {
+    assert.throws(() => parseSubmission({ ...submission, words }));
+  }
+  assert.doesNotThrow(() =>
+    assertSubmissionWords(snapshot, undefined, "host_finish"),
+  );
+  assert.throws(() => assertSubmissionWords(snapshot, undefined, "manual"));
+  assert.throws(() =>
+    assertSubmissionWords(parseDraft(draft), ["Практика"], "host_finish"),
   );
 });
 

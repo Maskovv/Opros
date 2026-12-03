@@ -29,9 +29,10 @@ function ResultsShell({ title = text.results, children }: { title?: string; chil
 }
 
 function ResultsLoader({ id, api }: { id: string; api: TestFlowApi }) {
-  const query = useQuery({ queryKey: testResultsQueryKey(id), queryFn: () => api.getResults(id), retry: false });
+  const query = useQuery({ queryKey: testResultsQueryKey(id), queryFn: () => api.getResults(id), retry: false,
+    refetchInterval: ({ state }) => state.data?.status === "running" || state.data?.status === "finishing" ? 1000 : false });
   const result = query.data;
-  const deadline = result?.status === "running" ? result.deadlineMs : null;
+  const deadline = result?.status === "running" || result?.status === "finishing" ? result.deadlineMs : null;
   const refetch = query.refetch;
   useEffect(() => {
     if (deadline === null) return;
@@ -48,6 +49,7 @@ function ResultsLoader({ id, api }: { id: string; api: TestFlowApi }) {
       : !result ? <p>{text.missing}</p>
       : result.status === "not_started" ? <p>{text.notStarted}</p>
       : result.status === "running" ? <p role="status">{text.waiting}</p>
+      : result.status === "finishing" ? <p role="status">{text.finishing}</p>
       : <ResultsContent data={result} refreshing={query.isFetching} refresh={() => void refetch()} />}
   </ResultsShell>;
 }
@@ -112,7 +114,8 @@ function ResultsContent({ data, refreshing, refresh }: { data: FinishedResults; 
       </section>)}
     {codes.length > 0 && <section className="result-block" aria-label={text.respondents}>
       <h2>{text.respondents}</h2>
-      <div className="admin-actions"><Link href={RESPONDENT_SEARCH_PATH} className="btn-secondary btn-quiet">{text.find}</Link></div>
+      <div className="admin-actions"><Link href={`${RESPONDENT_SEARCH_PATH}?${new URLSearchParams({ fromTest: data.id })}`}
+        className="btn-secondary btn-quiet">{text.find}</Link></div>
       <div className="results-table-scroll">
         <table className="results-table">
           <thead><tr><th scope="col">{text.code}</th></tr></thead>

@@ -116,6 +116,7 @@ function TestDetails({ id, api }: { id: string; api: TestBuilderApi }) {
       <Link className="btn-secondary admin-back-link" href={testResultsPath(saved.id)}>{resultsText.results}</Link>
     </div><TestBuilderEditor initial={{
       title: saved.title, durationMinutes: saved.durationMinutes, showWordCloud: saved.showWordCloud, blocks: saved.blocks,
+      wordCloud: saved.wordCloud,
     }} save={update} /></>}
   </section>;
 }

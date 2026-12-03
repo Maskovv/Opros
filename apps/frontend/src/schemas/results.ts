@@ -21,6 +21,7 @@ const header = { id: text, title: text, demo: z.boolean() };
 export const testResultsSchema = z.discriminatedUnion("status", [
   z.strictObject({ ...header, status: z.literal("not_started") }),
   z.strictObject({ ...header, status: z.literal("running"), deadlineMs: z.int().positive() }),
+  z.strictObject({ ...header, status: z.literal("finishing"), deadlineMs: z.int().positive() }),
   z.strictObject({
     ...header,
     status: z.literal("finished"),

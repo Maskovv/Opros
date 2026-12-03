@@ -16,7 +16,9 @@ test("администратор создаёт мероприятие и пуб
   await page.getByRole("button", { name: "Сохранить" }).click();
   const row = page.getByRole("row").filter({ hasText: "Тестовая встреча" });
   await expect(row).toContainText("Закрыта");
-  await expect(row.getByRole("cell").filter({ hasText: "Закрыта" }).getByRole("button", { name: "Изменить" })).toBeVisible();
+  const actions = row.getByRole("cell").nth(1);
+  await expect(actions.getByRole("link").first()).toHaveText("Настроить форму");
+  await expect(actions.getByRole("button").first()).toHaveText("Изменить");
   const formLink = row.getByRole("link", { name: "Настроить форму" });
   await expect(formLink).toHaveCSS("text-decoration-line", "none");
   await expect(formLink).toHaveCSS("border-top-width", "1px");
@@ -45,6 +47,12 @@ test("администратор создаёт мероприятие и пуб
   await expect(inputs.nth(0)).toHaveAttribute("type", "email");
   await expect(inputs.nth(0)).toHaveAttribute("required", "");
   await expect(inputs.nth(1)).toHaveAttribute("type", "text");
+  await page.getByRole("link", { name: "Политика обработки персональных данных" }).click();
+  await expect(page.getByRole("heading", { name: "Политика обработки персональных данных" })).toBeVisible();
+  await page.getByRole("link", { name: "Назад" }).click();
+  await expect(page).toHaveURL(/\/e\/admin-test-event\?preview=events$/u);
+  await page.getByRole("link", { name: "К мероприятиям" }).click();
+  await expect(page).toHaveURL(/\/admin\/events$/u);
 });
 
 test("банк сохраняет только подтверждённые вопросы", async ({ page }) => {
@@ -99,6 +107,8 @@ test("удаление формы требует подтверждения и �
   await expect(row).toContainText("Закрыта");
   await row.getByRole("link", { name: "Публичная форма" }).click();
   await expect(page.getByRole("main").getByRole("alert")).toHaveText("Регистрация на это мероприятие закрыта.");
+  await page.getByRole("link", { name: "К мероприятиям" }).click();
+  await expect(row).toBeVisible();
 });
 
 test("прямой вход в админку после сброса моковой сессии требует авторизации", async ({ page }) => {

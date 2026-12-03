@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import type { ReactNode } from "react";
 import { Providers } from "./providers";
-import { ThemeToggle } from "../components/theme-toggle";
 import { common } from "../content/common";
 import "./globals.css";
 
@@ -16,7 +15,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body className={onest.className}>
         <Providers>
           <header className="site-header">
-            <div className="header-inner"><span>{common.title}</span><ThemeToggle /></div>
+            <div className="header-inner"><span>{common.title}</span></div>
           </header>
           <main className="main-content">{children}</main>
         </Providers>

@@ -33,3 +33,15 @@ test("rejectsInvalidConsentAndAnswers", () => {
     ...input, answers: [{ ...key, type: "yes_no", value: "no" }],
   }).success).toBe(true);
 });
+
+test("accepts one to three words and a host-finish submission", () => {
+  const input = { slug: "demo", runId: "run", attemptId: "attempt", consent: true,
+    consentVersion: "mock-v1", reason: "host_finish", answers: [] };
+  expect(testSubmissionSchema.safeParse(input).success).toBe(true);
+  expect(testSubmissionSchema.safeParse({ ...input, words: ["Опыт", "по-новому", "Практика"] }).success).toBe(true);
+  for (const words of [[], ["два слова"], ["а".repeat(31)], ["а", "б", "в", "г"]]) {
+    expect(testSubmissionSchema.safeParse({ ...input, words }).success).toBe(false);
+  }
+  expect(testSubmissionSchema.safeParse({ ...input, words: ["Огонь", " огонь "] }).success).toBe(false);
+  expect(testSubmissionSchema.safeParse({ ...input, words: ["По-новому", "по‑новому"] }).success).toBe(false);
+});

@@ -7,8 +7,8 @@ test("респондент регистрируется по публичной 
   });
   await page.goto("/e/city-workshop");
   await expect(page.getByRole("heading", { name: "Регистрация на мероприятие" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Политика обработки персональных данных" })).toHaveAttribute("href", "/privacy");
-  await expect(page.getByRole("link", { name: "Согласие на обработку персональных данных" })).toHaveAttribute("href", "/consent");
+  await expect(page.getByRole("link", { name: "Политика обработки персональных данных" })).toHaveAttribute("href", "/privacy?from=%2Fe%2Fcity-workshop");
+  await expect(page.getByRole("link", { name: "Согласие на обработку персональных данных" })).toHaveAttribute("href", "/consent?from=%2Fe%2Fcity-workshop");
   const consent = page.getByRole("checkbox");
   const submit = page.getByRole("button", { name: "Зарегистрироваться" });
   await expect(consent).not.toBeChecked();

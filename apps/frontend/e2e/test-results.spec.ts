@@ -46,8 +46,8 @@ test("демо показывает шесть диаграмм, таблицы 
   for (const width of [360, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     for (const theme of ["light", "dark"]) {
-      await page.getByLabel("Тема оформления").selectOption(theme);
-      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await page.emulateMedia({ colorScheme: theme as "light" | "dark" });
+      await expect(page.locator("html")).toHaveCSS("color-scheme", theme);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     }
   }
@@ -61,8 +61,32 @@ test("демо показывает шесть диаграмм, таблицы 
   await page.keyboard.press("ArrowRight");
   await expect(dialog.getByRole("heading", { name: "Облако слов" })).toBeFocused();
   await expect(dialog.getByRole("button", { name: "Далее" })).toBeDisabled();
-  await dialog.getByRole("button", { name: "Показать как таблицу" }).click();
-  await expect(dialog.getByRole("row", { name: "практика 11" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Показать как таблицу" })).toHaveCount(0);
+  const cloud = dialog.getByRole("list", { name: "Облако слов" });
+  await expect(cloud.getByRole("listitem")).toHaveCount(7);
+  const frequent = cloud.getByText("практика", { exact: true });
+  const rare = cloud.getByText("знакомства", { exact: true });
+  for (const width of [360, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expect(frequent).toBeVisible();
+      await expect(rare).toBeVisible();
+      expect(await frequent.evaluate((word) => parseFloat(getComputedStyle(word).fontSize)))
+        .toBeGreaterThan(await rare.evaluate((word) => parseFloat(getComputedStyle(word).fontSize)));
+      await expect.poll(() => cloud.evaluate((list) => {
+        const cloudBox = list.getBoundingClientRect();
+        const cx = cloudBox.x + cloudBox.width / 2;
+        const cy = cloudBox.y + cloudBox.height / 2;
+        const boxes = Array.from(list.children, (word) => word.getBoundingClientRect());
+        const radii = boxes.map((word) => Math.hypot(word.x + word.width / 2 - cx, word.y + word.height / 2 - cy));
+        return radii[0] < 1 && radii.every((radius, index) => !index || radius + 1 >= radii[index - 1])
+          && boxes.every((box, index) => boxes.slice(0, index).every((other) =>
+            box.right <= other.left || box.left >= other.right || box.bottom <= other.top || box.top >= other.bottom));
+      })).toBe(true);
+      expect(await dialog.evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+  }
   await page.keyboard.press("Escape");
   await expect(dialog).not.toBeVisible();
   await expect(present).toBeFocused();
@@ -83,6 +107,8 @@ test("результаты проведённого теста обновляю�
   await block.getByRole("button", { name: "Добавить вопрос «Оцените удобство расписания занятий»", exact: true }).click();
   await block.getByRole("button", { name: "Закрыть выбор вопросов" }).click();
   await page.getByLabel("Показать облако слов в конце теста").check();
+  const prompt = "Какими словами вы опишете встречу?";
+  await page.getByLabel("Вопрос для облака слов").fill(prompt);
   await page.getByRole("button", { name: "Сохранить", exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/tests\/[a-f0-9-]+$/u);
   const editorUrl = page.url();
@@ -102,6 +128,14 @@ test("результаты проведённого теста обновляю�
   await expect(consent).toBeChecked();
   await join.click();
   await page.getByRole("button", { name: "5", exact: true }).click();
+  await page.getByRole("button", { name: "Далее", exact: true }).click();
+  await expect(page.getByText(prompt, { exact: true })).toBeVisible();
+  await page.getByLabel("Слово 1", { exact: true }).fill("Практика");
+  await page.getByRole("button", { name: "Добавить слово", exact: true }).click();
+  await page.getByLabel("Слово 2", { exact: true }).fill("практика");
+  await page.getByRole("button", { name: "Отправить ответы" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Слова должны быть разными. Введите каждое слово только один раз.");
+  await page.getByLabel("Слово 2", { exact: true }).fill("Вдохновение");
   await page.getByRole("button", { name: "Отправить ответы" }).click();
   await expect(page.getByRole("heading", { name: "Спасибо за ответы" })).toBeVisible();
   await page.goBack();
@@ -119,7 +153,8 @@ test("результаты проведённого теста обновляю�
   }
   await expect(dialog).not.toContainText(code);
   await dialog.getByRole("button", { name: "Далее" }).click();
-  await expect(dialog.getByText("Для облака пока нет данных.")).toBeVisible();
+  await expect(dialog.getByText("практика", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("вдохновение", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Выйти из показа" }).click();
   await expect(dialog).not.toBeVisible();
 

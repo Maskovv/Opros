@@ -7,6 +7,7 @@ import { useState, type ReactNode } from "react";
 import { authApi } from "../../api/auth";
 import { ADMIN_TESTS_PATH } from "../../config/results";
 import { RESPONDENT_SEARCH_PATH } from "../../config/test-flow";
+import { isTestLaunchPath } from "../../config/test-launch";
 import { adminText } from "../../content/admin-events";
 import { authText } from "../../content/auth";
 import { testBuilderText } from "../../content/test-builder";
@@ -43,6 +44,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
       setState("error");
     }
   }
+
+  if (isTestLaunchPath(pathname)) return children;
 
   return (
     <div className="admin-shell">

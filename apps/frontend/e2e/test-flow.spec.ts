@@ -102,6 +102,9 @@ test("QR открывает демо в новом браузере, ответ�
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Подтвердить согласие" }).click();
   await expect(page.getByText("Согласие принято. Вопросы откроются после старта.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ожидание начала" })).toBeVisible();
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Подтвердить согласие" })).toHaveCount(0);
   await expect(page.getByLabel(openQuestion)).toHaveCount(0);
   await page.goBack();
   await expect(page).toHaveURL(/\/admin\/tests$/);
@@ -123,9 +126,10 @@ test("QR открывает демо в новом браузере, ответ�
 
   for (const width of [360, 768, 1280]) {
     await page.setViewportSize({ width, height: 800 });
+    expect((await page.locator(".test-flow-panel").boundingBox())?.width).toBeGreaterThanOrEqual(Math.min(width - 40, 630));
     for (const theme of ["light", "dark"]) {
-      await page.getByLabel("Тема оформления").selectOption(theme);
-      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await page.emulateMedia({ colorScheme: theme as "light" | "dark" });
+      await expect(page.locator("html")).toHaveCSS("color-scheme", theme);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       expect((await score.boundingBox())?.height).toBeGreaterThanOrEqual(44);
       await score.hover();

@@ -2,56 +2,68 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useParams, usePathname, useRouter } from "next/navigation";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import { testFlowApi } from "../../api/test-flow";
+import { ApiError } from "../../api/client";
 import { MOCK_CONSENT_VERSION, useAuthMocks } from "../../config/auth";
-import { PUBLIC_TEST_PATH, TEST_RECEIPT_PATH } from "../../config/test-flow";
+import { legalDocumentPath } from "../../config/legal-navigation";
+import { MAX_WORD_CLOUD_WORD_LENGTH, MAX_WORD_CLOUD_WORDS } from "../../config/limits";
+import { isTestRunId, PREVIOUS_TEST_RUN_PARAM, PUBLIC_TEST_PATH, TEST_RECEIPT_PATH, testEntryPath } from "../../config/test-flow";
 import { legal } from "../../content/legal";
 import { testFlowText as text } from "../../content/test-flow";
 import { getEmoji } from "../../lib/emoji";
-import { isValidTestAnswer, validateBlockAnswers } from "../../schemas/test-flow";
+import {
+  hasRepeatedCloudWords, isValidTestAnswer, normalizeCloudWord, validateBlockAnswers, wordCloudWordSchema, wordCloudWordsSchema,
+} from "../../schemas/test-flow";
 import type { Question } from "../../types/questions";
 import type { PublicTest, TestAnswer, TestAttempt as StartedAttempt, TestFlowApi, TestSubmission } from "../../types/test-flow";
 import { common } from "../../content/common";
 import { SessionFailure } from "../auth/protected-content";
-import { authPagePath, testReturnPath } from "../auth/route-access";
+import { authPagePath, roleHome, testReturnPath } from "../auth/route-access";
+import { BackLink } from "../admin/back-link";
 import { useSession } from "../auth/session";
 import { createAttemptSubmission, getRemainingSeconds } from "./attempt-state";
 
 export function TestRunner({ slug }: { slug: string }) {
   const pathname = usePathname();
   const params = useParams<{ slug?: string }>();
+  const marker = useSearchParams().get(PREVIOUS_TEST_RUN_PARAM);
   if (!pathname.startsWith(`${PUBLIC_TEST_PATH}/`) || params.slug !== slug) return null;
-  return <TestAccess slug={slug} api={testFlowApi} />;
+  const after = marker && isTestRunId(marker) ? marker : undefined;
+  return <TestAccess key={`${slug}:${after ?? ""}`} slug={slug} after={after} api={testFlowApi} />;
 }
 
-function TestAccess({ slug, api }: { slug: string; api: TestFlowApi }) {
+function TestAccess({ slug, api, after }: { slug: string; api: TestFlowApi; after?: string }) {
   const session = useSession(true);
-  const next = testReturnPath(`${PUBLIC_TEST_PATH}/${slug}`);
+  const next = testReturnPath(testEntryPath(slug, after));
   if (!next) return <section className="panel"><h1>{text.title}</h1><p>{text.unavailable}</p></section>;
   if (session.isPending) return <section className="panel" role="status">{common.loading}</section>;
   if (session.isError) return <SessionFailure retry={() => { void session.refetch(); }} />;
   if (!session.data) return <section className="panel">
+    <BackLink href="/">{common.home}</BackLink>
     <h1>{text.title}</h1><p>{text.signInHint}</p>
     <Link className="btn-primary test-flow-sign-in" href={authPagePath("/login", next)}>{text.signIn}</Link>
   </section>;
-  return <TestLoader key={session.data.user.id} slug={slug} api={api} />;
+  return <div className="public-test-layout">
+    <TestLoader key={session.data.user.id} slug={slug} api={api} after={after} backHref={roleHome(session.data.user.role)} />
+  </div>;
 }
 
-function TestLoader({ slug, api }: { slug: string; api: TestFlowApi }) {
+function TestLoader({ slug, api, after, backHref }: { slug: string; api: TestFlowApi; after?: string; backHref: string }) {
   const query = useQuery({ queryKey: ["public-test", slug], queryFn: () => api.getTest(slug),
     retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false });
   if (query.isPending) return <section className="panel" role="status">{text.loading}</section>;
   if (query.isError) return <section className="panel">
+    <BackLink href={backHref}>{common.back}</BackLink>
     <h1>{text.title}</h1><p role="alert">{text.loadFailure}</p>
     <button type="button" className="btn-primary" onClick={() => void query.refetch()}>{text.retry}</button>
   </section>;
-  if (!query.data) return <section className="panel"><h1>{text.title}</h1><p>{text.unavailable}</p></section>;
-  return <TestStart test={query.data} api={api} />;
+  if (!query.data) return <section className="panel"><BackLink href={backHref}>{common.back}</BackLink><h1>{text.title}</h1><p>{text.unavailable}</p></section>;
+  return <TestStart test={query.data} api={api} after={after} backHref={backHref} />;
 }
 
-function TestStart({ test, api }: { test: PublicTest; api: TestFlowApi }) {
+function TestStart({ test, api, after, backHref }: { test: PublicTest; api: TestFlowApi; after?: string; backHref: string }) {
   const [consent, setConsent] = useState(false);
   const [ready, setReady] = useState(false);
   const [now, setNow] = useState(Date.now);
@@ -64,9 +76,10 @@ function TestStart({ test, api }: { test: PublicTest; api: TestFlowApi }) {
   const run = useQuery({ queryKey: ["test-run", test.slug], queryFn: () => api.getRun(test.slug),
     retry: false, enabled: !attempt, refetchInterval: 1000 });
   const joinAfterStart = useEffectEvent((runId: string) => join.mutate(runId));
-  const deadline = run.data?.deadlineMs;
-  const runId = run.data?.id;
-  const closed = deadline !== undefined && now >= deadline;
+  const current = run.data?.id === after ? null : run.data;
+  const deadline = current?.deadlineMs;
+  const runId = current?.id;
+  const closed = current?.finishRequestedAtMs !== undefined || (deadline !== undefined && now >= deadline);
 
   useEffect(() => {
     if (attempt) return;
@@ -79,15 +92,21 @@ function TestStart({ test, api }: { test: PublicTest; api: TestFlowApi }) {
     return () => window.clearTimeout(timeout);
   }, [ready, consent, runId, closed, join.isIdle]);
 
-  if (attempt) return <TestAttempt api={api} attempt={attempt} version={version} />;
-  const displayed = run.data?.test ?? test;
+  if (attempt) return <TestAttempt api={api} attempt={attempt} version={version} backHref={backHref} />;
+  if (join.error instanceof ApiError && join.error.code === "TEST_ALREADY_SUBMITTED") return <AlreadySubmitted backHref={backHref} />;
+  if (ready && !closed && !join.isError) return <section className="panel test-flow-panel test-waiting-panel" role="status">
+    <h1>{text.waitingTitle}</h1><p>{text.waitingWithConsent}</p>
+  </section>;
+  const displayed = current?.test ?? test;
+  const entryPath = testEntryPath(test.slug, after);
   return <section className="panel test-flow-panel">
+    <BackLink href={backHref}>{common.back}</BackLink>
     <h1>{displayed.title}</h1><p>{text.duration(displayed.durationMinutes)}</p>
     {closed && <p role="status">{text.closed}</p>}
     {!closed && run.isPending && <p role="status">{text.loading}</p>}
     {!closed && run.isError && <p role="alert" className="error">{text.loadFailure}</p>}
     {!closed && !run.isPending && !run.isError && <>
-    {!runId && <p role="status">{ready && consent ? text.waitingWithConsent : text.waiting}</p>}
+    {!runId && <p role="status">{text.waiting}</p>}
     <form className="form" onSubmit={(event) => {
       event.preventDefault();
       if (!consent || !version.trim() || join.isPending) return;
@@ -105,8 +124,8 @@ function TestStart({ test, api }: { test: PublicTest; api: TestFlowApi }) {
         <p className="support">{legal.undertaking}</p>
         {version && <p className="support">{useAuthMocks ? legal.mockVersion(version) : legal.version(version)}</p>}
         <nav className="legal-links">
-          <Link href="/privacy">{legal.privacyTitle}</Link>
-          <Link href="/consent">{legal.consentTitle}</Link>
+          <Link href={legalDocumentPath("/privacy", entryPath)}>{legal.privacyTitle}</Link>
+          <Link href={legalDocumentPath("/consent", entryPath)}>{legal.consentTitle}</Link>
         </nav>
       </div>
       {!version.trim() && <p className="support">{text.consentUnavailable}</p>}
@@ -119,22 +138,40 @@ function TestStart({ test, api }: { test: PublicTest; api: TestFlowApi }) {
   </section>;
 }
 
-function TestAttempt({ api, attempt, version }: {
-  api: TestFlowApi; attempt: StartedAttempt; version: string;
+function AlreadySubmitted({ backHref }: { backHref: string }) {
+  return <section className="panel test-flow-panel">
+    <BackLink href={backHref}>{common.back}</BackLink>
+    <h1>{text.thanks}</h1><p role="status">{text.alreadySubmitted}</p>
+  </section>;
+}
+
+function TestAttempt({ api, attempt, version, backHref }: {
+  api: TestFlowApi; attempt: StartedAttempt; version: string; backHref: string;
 }) {
   const { test, id: runId, deadlineMs: deadline } = attempt.run;
   const router = useRouter();
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<TestAnswer[]>([]);
+  const [wordFields, setWordFields] = useState([""]);
+  const [wordError, setWordError] = useState<"invalid" | "repeated" | null>(null);
   const [invalid, setInvalid] = useState<string[]>([]);
   const [remaining, setRemaining] = useState(() => getRemainingSeconds(deadline, Date.now()));
-  const [status, setStatus] = useState<"idle" | "sending" | "error">("idle");
+  const [status, setStatus] = useState<"idle" | "sending" | "error" | "already-submitted">("idle");
   const [send] = useState(() => createAttemptSubmission(api.submit));
   const active = useRef(false);
+  const hostSendAttempted = useRef(false);
   const progress = useRef<HTMLHeadingElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const block = test.blocks[index];
-  const last = index === test.blocks.length - 1;
+  const wordQuestion = block ? undefined : test.wordCloud;
+  const total = test.blocks.length + Number(Boolean(test.wordCloud));
+  const last = index === total - 1;
+  const run = useQuery({ queryKey: ["test-run", test.slug], queryFn: () => api.getRun(test.slug),
+    retry: false, refetchInterval: 1000, refetchIntervalInBackground: true,
+    refetchOnWindowFocus: "always", enabled: status !== "sending" && status !== "already-submitted" });
+  const finishing = (run.data?.id === runId && run.data.finishRequestedAtMs !== undefined)
+    || attempt.run.finishRequestedAtMs !== undefined;
+  const finishDeadline = run.data?.id === runId ? run.data.submissionClosesAtMs : undefined;
 
   useEffect(() => {
     active.current = true;
@@ -143,10 +180,20 @@ function TestAttempt({ api, attempt, version }: {
   useEffect(() => { progress.current?.focus(); }, [index]);
 
   async function submit(reason: TestSubmission["reason"]) {
+    if (reason === "host_finish") hostSendAttempted.current = true;
     setStatus("sending");
+    const words = new Map<string, string>();
+    if (test.wordCloud) for (const word of wordFields) {
+      const parsed = wordCloudWordSchema.safeParse(word);
+      if (parsed.success) {
+        const key = normalizeCloudWord(parsed.data);
+        if (!words.has(key)) words.set(key, parsed.data);
+      }
+    }
     try {
       await send({
         slug: test.slug, runId, attemptId: attempt.id, consent: true, consentVersion: version, reason,
+        ...(words.size ? { words: Array.from(words.values()) } : {}),
         answers: answers.filter((answer) => {
           const question = test.blocks.find(({ id }) => id === answer.blockId)
             ?.questions.find(({ id }) => id === answer.questionId);
@@ -154,15 +201,17 @@ function TestAttempt({ api, attempt, version }: {
         }),
       });
       if (active.current) router.replace(TEST_RECEIPT_PATH);
-    } catch {
-      if (active.current) setStatus("error");
+    } catch (error) {
+      if (active.current) setStatus(error instanceof ApiError && error.code === "TEST_ALREADY_SUBMITTED" ? "already-submitted" : "error");
     }
   }
 
   const tick = useEffectEvent(() => {
-    const seconds = getRemainingSeconds(deadline, Date.now());
+    const seconds = getRemainingSeconds(finishDeadline ?? deadline, Date.now());
     setRemaining(seconds);
-    if (!seconds && status === "idle") void submit("expired");
+    if (status === "sending" || status === "already-submitted") return;
+    if (finishing && !hostSendAttempted.current && seconds > 0) void submit("host_finish");
+    else if (!finishing && !seconds && status === "idle") void submit("expired");
   });
   useEffect(() => {
     const updateClock = () => tick();
@@ -173,9 +222,14 @@ function TestAttempt({ api, attempt, version }: {
       document.removeEventListener("visibilitychange", updateClock);
     };
   }, []);
+  useEffect(() => {
+    if (!finishing) return;
+    const timeout = window.setTimeout(() => tick(), 0);
+    return () => window.clearTimeout(timeout);
+  }, [finishing]);
 
   function update(value: TestAnswer) {
-    if (Date.now() >= deadline) return;
+    if (!block || finishing || Date.now() >= deadline) return;
     setAnswers((current) => [
       ...current.filter((item) => item.blockId !== value.blockId || item.questionId !== value.questionId),
       value,
@@ -188,11 +242,23 @@ function TestAttempt({ api, attempt, version }: {
   function advance(event: FormEvent) {
     event.preventDefault();
     if (status !== "idle") return;
+    if (finishing) {
+      void submit("host_finish");
+      return;
+    }
     if (Date.now() >= deadline) {
       setRemaining(0);
       void submit("expired");
       return;
     }
+    if (wordQuestion) {
+      const entered = wordFields.filter((word) => word.trim());
+      const parsed = wordCloudWordsSchema.safeParse(entered);
+      setWordError(parsed.success ? null : hasRepeatedCloudWords(entered) ? "repeated" : "invalid");
+      if (parsed.success) void submit("manual");
+      return;
+    }
+    if (!block) return;
     const errors = validateBlockAnswers(test, block.id, answers);
     setInvalid(errors);
     if (errors.length) {
@@ -202,27 +268,47 @@ function TestAttempt({ api, attempt, version }: {
     else setIndex(index + 1);
   }
 
+  if (status === "already-submitted") return <AlreadySubmitted backHref={backHref} />;
   const clock = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`;
   return <section className="panel test-flow-panel">
+    <BackLink href={backHref}>{common.back}</BackLink>
     <h1>{test.title}</h1>
     <div className="test-flow-progress">
-      <h2 ref={progress} tabIndex={-1}>{text.block(index + 1, test.blocks.length)}</h2>
+      <h2 ref={progress} tabIndex={-1}>{wordQuestion ? text.wordsTitle : text.block(index + 1, total)}</h2>
       <span role="timer" className={remaining < 60 ? "error" : "support"}>{text.remaining} {clock}</span>
     </div>
     <form ref={form} className="form" noValidate onSubmit={advance}>
-      <fieldset className="test-flow-fields" disabled={status !== "idle" || remaining === 0}>
-        {block.questions.map((question) => <QuestionField key={question.id} question={question} blockId={block.id}
+      <fieldset className="test-flow-fields" disabled={status !== "idle" || remaining === 0 || finishing}>
+        {block?.questions.map((question) => <QuestionField key={question.id} question={question} blockId={block.id}
           answer={answers.find((answer) => answer.blockId === block.id && answer.questionId === question.id)}
           invalid={invalid.includes(question.id)} change={update} />)}
+        {wordQuestion && <fieldset className="field" aria-describedby="word-cloud-hint">
+          <legend>{wordQuestion.prompt}</legend>
+          <p className="support" id="word-cloud-hint">{text.wordHint(MAX_WORD_CLOUD_WORDS, MAX_WORD_CLOUD_WORD_LENGTH)} {text.wordVisibility}</p>
+          {wordFields.map((word, position) => <label key={position} className="field">
+            {text.wordLabel(position + 1)}
+            <input type="text" maxLength={MAX_WORD_CLOUD_WORD_LENGTH} value={word} autoComplete="off"
+              aria-invalid={wordError === "repeated"
+                ? wordFields.filter((field) => normalizeCloudWord(field) === normalizeCloudWord(word)).length > 1
+                : wordError === "invalid" && !wordCloudWordSchema.safeParse(word).success}
+              onChange={(event) => {
+                setWordFields((fields) => fields.map((value, index) => index === position ? event.target.value : value));
+                setWordError(null);
+              }} />
+          </label>)}
+          {wordFields.length < MAX_WORD_CLOUD_WORDS && <button type="button" className="btn-secondary"
+            onClick={() => setWordFields((fields) => [...fields, ""])}>{text.addWord}</button>}
+          {wordError && <p className="error" role="alert">{wordError === "repeated" ? text.repeatedWord : text.wordError}</p>}
+        </fieldset>}
       </fieldset>
       {remaining === 0 && <p role="status">{text.expired}</p>}
       {status === "error" && <p role="alert" className="error">{text.sendFailure}</p>}
       <div className="test-flow-actions">
-        {index > 0 && status === "idle" && remaining > 0 && <button type="button" className="btn-secondary"
+        {index > 0 && status === "idle" && remaining > 0 && !finishing && <button type="button" className="btn-secondary"
           onClick={() => { setInvalid([]); setIndex(index - 1); }}>{text.back}</button>}
         {status === "error" ? <button type="button" className="btn-primary"
-          onClick={() => void submit(Date.now() >= deadline ? "expired" : "manual")}>{text.retry}</button>
-          : <button type="submit" className="btn-primary" disabled={status === "sending" || remaining === 0}>
+          onClick={() => void submit(finishing ? "host_finish" : Date.now() >= deadline ? "expired" : "manual")}>{text.retry}</button>
+          : <button type="submit" className="btn-primary" disabled={status === "sending" || remaining === 0 || finishing}>
             {status === "sending" ? text.sending : last ? text.submit : text.next}
           </button>}
       </div>

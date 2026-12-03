@@ -6,6 +6,7 @@ type TestMutation =
   | { kind: "create"; draft: TestDraft }
   | { kind: "update"; id: string; draft: TestDraft }
   | { kind: "start"; slug: string }
+  | { kind: "finish"; slug: string; runId: string }
   | { kind: "begin"; runId: string; accountId: string; version: string }
   | { kind: "submit"; accountId: string; submission: Submission };
 
@@ -27,6 +28,8 @@ export class TestingCommandHandler {
         return this.tests.updateTest(operation.id, operation.draft);
       case "start":
         return this.tests.startRun(operation.slug);
+      case "finish":
+        return this.tests.finishRun(operation.slug, operation.runId);
       case "begin":
         return this.tests.beginAttempt(
           operation.runId,

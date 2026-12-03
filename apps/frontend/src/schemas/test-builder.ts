@@ -6,6 +6,7 @@ import { questionSchema } from "./questions";
 
 export const testTitleSchema = z.string().trim().min(1);
 export const testDurationSchema = z.number().int().min(MIN_TEST_DURATION_MINUTES).max(MAX_TEST_DURATION_MINUTES);
+export const wordCloudQuestionSchema = z.strictObject({ prompt: z.string().trim().min(1) });
 
 const blockSchema = z.strictObject({
   id: z.uuid(),
@@ -17,8 +18,10 @@ export const testDraftSchema = z.strictObject({
   title: testTitleSchema,
   durationMinutes: testDurationSchema,
   showWordCloud: z.boolean(),
+  wordCloud: wordCloudQuestionSchema.optional(),
   blocks: z.array(blockSchema).min(1).max(MAX_TEST_BLOCKS)
     .refine((blocks) => new Set(blocks.map(({ id }) => id)).size === blocks.length),
-});
+}).refine(({ wordCloud, showWordCloud, blocks }) => !wordCloud || (showWordCloud && blocks.length < MAX_TEST_BLOCKS));
 
-export const savedTestSchema = testDraftSchema.extend({ id: z.uuid() });
+export const testBuilderEditorDraftSchema = testDraftSchema.refine(({ showWordCloud, wordCloud }) => !showWordCloud || !!wordCloud);
+export const savedTestSchema = testDraftSchema.safeExtend({ id: z.uuid() });

@@ -1,6 +1,7 @@
 import { parseBody } from "../api/admin-request";
 import { ApiError } from "../api/client";
 import type { AdminEventsApi } from "../api/admin-events";
+import { createBrowserUuid } from "../lib/browser-uuid";
 import { adminEventListQuerySchema, adminEventListSchema, adminEventFormSchema, adminEventSchema, createAdminEventSchema, saveAdminEventFormSchema, updateAdminEventSchema } from "../schemas/admin-events";
 import { compareListEntries, mockDelay, paginate } from "./admin-list";
 import { eventStore, type EventStore } from "./event-store";
@@ -31,7 +32,7 @@ export function createMockAdminEvents(delay = 250, store: EventStore = eventStor
       await mockDelay(delay);
       const body = parseBody(createAdminEventSchema, input);
       checkSlug(body.slug);
-      return adminEventSchema.parse(store.add({ ...body, id: crypto.randomUUID(), registrationStatus: "closed" }).event);
+      return adminEventSchema.parse(store.add({ ...body, id: createBrowserUuid(), registrationStatus: "closed" }).event);
     },
     async get(id) { return adminEventSchema.parse((await lookup(id)).event); },
     async update(id, input) {
@@ -49,7 +50,7 @@ export function createMockAdminEvents(delay = 250, store: EventStore = eventStor
       const entry = await lookup(id);
       const body = parseBody(saveAdminEventFormSchema, input);
       if (body.version !== entry.form.version) throw new ApiError("FORM_VERSION_CONFLICT", 409);
-      entry.form = { version: crypto.randomUUID(), fields: body.fields };
+      entry.form = { version: createBrowserUuid(), fields: body.fields };
       if (!body.fields.length) entry.event = { ...entry.event, registrationStatus: "closed" };
       for (const { key, label } of body.fields) entry.columns.set(key, label);
       return adminEventFormSchema.parse(entry.form);
@@ -57,7 +58,7 @@ export function createMockAdminEvents(delay = 250, store: EventStore = eventStor
     async deleteForm(id, version) {
       const entry = await lookup(id);
       if (version !== entry.form.version) throw new ApiError("FORM_VERSION_CONFLICT", 409);
-      entry.form = { version: crypto.randomUUID(), fields: [] };
+      entry.form = { version: createBrowserUuid(), fields: [] };
       entry.event = { ...entry.event, registrationStatus: "closed" };
       return adminEventFormSchema.parse(entry.form);
     },

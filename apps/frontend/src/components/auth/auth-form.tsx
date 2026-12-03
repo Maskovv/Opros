@@ -8,9 +8,12 @@ import { useForm, useWatch } from "react-hook-form";
 import { authApi } from "../../api/auth";
 import { ApiError } from "../../api/client";
 import { MOCK_CONSENT_VERSION, useAuthMocks } from "../../config/auth";
+import { legalDocumentPath } from "../../config/legal-navigation";
 import { authText } from "../../content/auth";
+import { common } from "../../content/common";
 import { legal } from "../../content/legal";
 import { loginRequestSchema, registerRequestSchema } from "../../schemas/auth";
+import { BackLink } from "../admin/back-link";
 import { submitRegistration } from "./register-submission";
 import { authenticatedHome, authPagePath } from "./route-access";
 import { replaceSession } from "./session";
@@ -43,6 +46,7 @@ function AuthFields({ mode, next }: AuthFormProps) {
   const { errors, isSubmitting } = formState;
   const consent = useWatch({ control, name: "consent" });
   const alternate = authPagePath(registration ? "/login" : "/register", next);
+  const registrationPath = authPagePath("/register", next);
 
   async function submit(fields: Fields) {
     if (!available || inFlight.current || (registration && fields.consent !== true)) return;
@@ -87,6 +91,8 @@ function AuthFields({ mode, next }: AuthFormProps) {
 
   return (
     <section className="panel">
+      {registration ? <BackLink href={alternate}>{common.back}</BackLink>
+        : next && <BackLink href={next}>{common.back}</BackLink>}
       <h1>{registration ? authText.register : authText.login}</h1>
       <form method="post" noValidate className="form" onSubmit={(event) => {
         const values = new FormData(event.currentTarget);
@@ -121,8 +127,8 @@ function AuthFields({ mode, next }: AuthFormProps) {
             {consentVersion && <p className="support">{useAuthMocks
               ? legal.mockVersion(consentVersion) : legal.version(consentVersion)}</p>}
             <nav className="legal-links">
-              <Link href="/privacy">{legal.privacyTitle}</Link>
-              <Link href="/consent">{legal.consentTitle}</Link>
+              <Link href={legalDocumentPath("/privacy", registrationPath)}>{legal.privacyTitle}</Link>
+              <Link href={legalDocumentPath("/consent", registrationPath)}>{legal.consentTitle}</Link>
             </nav>
           </div>
         )}

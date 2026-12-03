@@ -20,19 +20,37 @@ test("QR, separate consent, shared run, retries and role restrictions", async ({
     expect((await organizer.cookies()).some(({ httpOnly }) => httpOnly)).toBe(true);
 
     const question = { id: randomUUID(), type: "open" as const, text: "Что запомнилось на встрече?" };
-    const draft: TestDraft = {
+    const draft = {
       title: `Обратная связь о встрече ${randomUUID().slice(0, 8)}`,
       durationMinutes: 5, showWordCloud: true,
+      wordCloud: { prompt: "Одно слово о встрече" },
       blocks: [{ id: randomUUID(), questions: [question] }],
-    };
+    } satisfies TestDraft;
     const create = await organizer.request.post("/api/admin/tests", { data: draft });
     expect(create.status()).toBe(201);
     const { id } = await create.json() as SavedTest;
-    await admin.goto(`/admin/tests/${id}`);
-    await admin.getByRole("button", { name: "Начать тест" }).click();
-    const presentation = admin.getByRole("dialog");
-    await expect(presentation.getByRole("img", { name: "QR-ссылка на тест" })).toBeVisible();
-    const link = await presentation.getByRole("link", { name: "Открыть тест" }).getAttribute("href");
+    const editorPath = `/admin/tests/${id}`;
+    await admin.goto(editorPath);
+    const [presentation] = await Promise.all([
+      admin.waitForEvent("popup"),
+      admin.getByRole("link", { name: "Начать тест" }).click(),
+    ]);
+    await expect(presentation).toHaveURL(new URL(`${editorPath}/launch`, baseURL).href);
+    await expect(admin).toHaveURL(new URL(editorPath, baseURL).href);
+    const qr = presentation.getByRole("img", { name: "QR-ссылка на тест" });
+    const exit = presentation.getByRole("button", { name: "Выйти из показа" });
+    await expect(qr).toBeVisible();
+    for (const width of [360, 768, 1280]) {
+      await presentation.setViewportSize({ width, height: 800 });
+      const exitPosition = (await exit.boundingBox())!;
+      const qrPosition = (await qr.boundingBox())!;
+      expect(exitPosition.y + exitPosition.height).toBeLessThan(qrPosition.y);
+      expect(exitPosition.x + exitPosition.width).toBeGreaterThan(width / 2);
+      expect(await presentation.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+    const publicLink = presentation.getByRole("link", { name: "Открыть тест" });
+    await expect(publicLink).toHaveAttribute("target", "_blank");
+    const link = await publicLink.getAttribute("href");
     expect(link).toBe(`/t/${id}`);
 
     await phone.goto(link!);
@@ -51,7 +69,7 @@ test("QR, separate consent, shared run, retries and role restrictions", async ({
     await expect(phone.getByText("Ждём старта от ведущего.")).toBeVisible();
     expect((await participant.request.get("/api/admin/tests")).status()).toBe(403);
 
-    const startedResponse = admin.waitForResponse((response) =>
+    const startedResponse = presentation.waitForResponse((response) =>
       response.url().endsWith(`/api/admin/tests/${id}/runs`) && response.request().method() === "POST");
     await presentation.getByRole("button", { name: "Старт", exact: true }).click();
     const started = await (await startedResponse).json() as TestAttempt["run"];
@@ -72,10 +90,27 @@ test("QR, separate consent, shared run, retries and role restrictions", async ({
     await expect(phone.getByRole("textbox", { name: question.text })).toBeVisible();
     const answer = "Практические примеры";
     await phone.getByRole("textbox", { name: question.text }).fill(answer);
+    await phone.getByRole("button", { name: "Далее" }).click();
+    await expect(phone.getByText(draft.wordCloud.prompt)).toBeVisible();
+    await phone.getByRole("textbox", { name: "Слово 1" }).fill("практика");
+    const finish = presentation.getByRole("button", { name: "Завершить тест", exact: true });
+    await finish.click();
+    const confirm = presentation.getByRole("dialog", { name: "Завершить тест?" });
+    await expect(confirm.getByText(draft.title)).toBeVisible();
+    await expect(confirm.getByText(/15 секунд/)).toBeVisible();
+    await presentation.keyboard.press("Escape");
+    await expect(confirm).not.toBeVisible();
+    await expect(finish).toBeFocused();
+    await finish.click();
     const submitted = phone.waitForResponse((response) => response.url().endsWith("/api/tests/submissions"));
-    await phone.getByRole("button", { name: "Отправить ответы" }).click();
+    const finishResponse = presentation.waitForResponse((res) =>
+      res.url().endsWith(`/api/admin/tests/${id}/runs/${started.id}/finish`) && res.request().method() === "POST");
+    await confirm.getByRole("button", { name: "Завершить тест" }).click();
+    expect((await finishResponse).status()).toBe(200);
+    await expect(presentation.getByRole("status")).toContainText("Принимаем заполненные ответы");
     const response = await submitted;
     expect(response.status()).toBe(204);
+    expect(response.request().postDataJSON()).toMatchObject({ reason: "host_finish", words: ["практика"] });
     expect((await participant.request.post("/api/tests/submissions", { data: response.request().postDataJSON() })).status()).toBe(204);
     await expect(phone.getByRole("heading", { name: "Спасибо за ответы" })).toBeVisible();
     await expect(phone.locator("main")).not.toContainText(/R-[A-Z2-9]{6}/u);
@@ -93,6 +128,32 @@ test("QR, separate consent, shared run, retries and role restrictions", async ({
     const stored = await phone.evaluate(() => JSON.stringify({ local: localStorage, session: sessionStorage, cookie: document.cookie }));
     expect(stored).not.toContain(answer);
     expect(stored).not.toContain(entries[0].code);
+
+    await expect(presentation.getByRole("heading", { name: "Облако слов" })).toBeVisible({ timeout: 22_000 });
+    await expect(presentation.getByText("практика", { exact: true })).toBeVisible();
+    await expect(qr).toHaveCount(0);
+    const resultsPath = `**/api/admin/tests/${id}/results`;
+    await presentation.route(resultsPath, async (route) => {
+      const response = await route.fetch();
+      const result = await response.json();
+      await route.fulfill({ response, json: { ...result, submitted: 2,
+        words: [{ word: "огонь", count: 2 }, ...result.words] } });
+    });
+    await expect(presentation.getByText("огонь", { exact: true })).toBeVisible();
+    await expect(presentation.getByText("Отправок: 2")).toBeVisible();
+    expect(await presentation.getByText("огонь", { exact: true }).evaluate((word) => parseFloat(getComputedStyle(word).fontSize)))
+      .toBeGreaterThan(await presentation.getByText("практика", { exact: true }).evaluate((word) => parseFloat(getComputedStyle(word).fontSize)));
+    await presentation.unroute(resultsPath);
+    await presentation.getByRole("button", { name: "Подготовить новый запуск" }).click();
+    await expect(qr).toBeVisible();
+    const nextLink = await publicLink.getAttribute("href");
+    expect(nextLink).toBe(`${link}?after=${started.id}`);
+    await phone.goto(nextLink!);
+    await expect(phone.getByText("Ждём старта от ведущего.")).toBeVisible();
+    await expect(phone.getByText("Тест завершён.")).toHaveCount(0);
+    await presentation.getByRole("button", { name: "Старт", exact: true }).click();
+    await expect(phone.getByRole("button", { name: "Перейти к вопросам" })).toBeVisible();
+
   } finally {
     await participant.close();
     await organizer.close();

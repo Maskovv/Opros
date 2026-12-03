@@ -64,6 +64,14 @@ export class AdminTestsController {
     return this.commands.execute(new TestingCommand({ kind: "start", slug }));
   }
 
+  @Post(":slug/runs/:runId/finish")
+  @HttpCode(200)
+  finish(@Param("slug") slug: string, @Param("runId") runId: string) {
+    return this.commands.execute(
+      new TestingCommand({ kind: "finish", slug, runId }),
+    );
+  }
+
   @Get(":id/results")
   results(@Param("id") id: string) {
     return this.queries.execute(new TestingQuery({ kind: "results", id }));

@@ -17,6 +17,7 @@ export const resultsText = {
   refresh: "Обновить результаты",
   notStarted: "Тест ещё не запускали.",
   waiting: "Результаты появятся после окончания теста.",
+  finishing: "Тест завершается. Принимаем заполненные ответы.",
   empty: "Ответов пока нет.",
   submissions: (count: number) => `Отправок: ${count}`,
   block: (position: number) => `Блок ${position}`,
@@ -38,7 +39,6 @@ export const resultsText = {
   table: "Показать как таблицу",
   graphic: "Показать диаграмму",
   words: "Облако слов",
-  word: "Слово",
   mentions: "Упоминания",
   noWords: "Для облака пока нет данных.",
   respondents: "Коды участников",
@@ -50,4 +50,5 @@ export const resultsText = {
   next: "Далее",
   slide: (current: number, total: number) => `${current} из ${total}`,
   back: "К тестам",
+  backToResults: "К результатам",
 };
