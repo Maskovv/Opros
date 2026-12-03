@@ -284,6 +284,22 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px
   border-block-start: 1px solid var(--rule);
 }
 .admin-event-form-danger .admin-confirm { border-color: var(--admin-danger); }
+.admin-event-form-save {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  padding-block: 8px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-block-start: 1px solid var(--rule);
+  background: var(--admin-surface);
+}
+.admin-event-form :is(input, select, button) {
+  scroll-margin-block-end: calc(96px + env(safe-area-inset-bottom, 0px));
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .admin-event-form:has(:is(input:not([type="checkbox"]), select):focus) .admin-event-form-save {
+    position: static;
+  }
+}
 .admin-filters { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr)); align-items: end; }
 .admin-filters :is(input, select) { height: var(--admin-control-height); }
 .table-scroll { overflow-x: auto; }
