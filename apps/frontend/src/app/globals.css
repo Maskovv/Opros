@@ -165,6 +165,10 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px
 .test-presentation-exit { justify-self: end; }
 .test-presentation-body [role="timer"] { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
 .test-qr-canvas { width: min(100%, 50dvh, 512px); aspect-ratio: 1; image-rendering: pixelated; }
+.test-qr-presentation .test-presentation-body { min-inline-size: 0; overflow-wrap: anywhere; }
+.test-qr-presentation .test-presentation-body h2 { max-inline-size: min(100%, 42rem); }
+.test-qr-actions { justify-content: center; }
+.test-qr-presentation [role="timer"] { font-weight: 600; }
 .respondent-form { max-width: 360px; }
 .respondent-form button { justify-self: start; }
 .respondent-block h3, .respondent-block dt { font-weight: 600; }
