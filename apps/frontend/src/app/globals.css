@@ -244,6 +244,29 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px
 }
 .admin-event-editor-field { max-inline-size: 480px; }
 .admin-question-editor .admin-question-fields > label:not(.admin-check) { max-inline-size: 320px; }
+.admin-import-upload { gap: 8px; }
+.admin-import-upload input[type="file"] {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  padding: 0 8px 0 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.admin-import-upload input[type="file"]::file-selector-button {
+  min-height: calc(var(--admin-control-height) - 2px);
+  margin-inline-end: 8px;
+  padding-inline: 8px;
+  border: 0;
+  border-inline-end: 1px solid var(--admin-border);
+  background: var(--admin-secondary-hover);
+  color: var(--admin-text);
+}
+.admin-import-upload input[type="file"]:disabled::file-selector-button {
+  background: var(--admin-disabled-bg);
+  color: var(--admin-disabled-text);
+}
+.admin-import-upload .admin-actions { margin-block-start: 4px; }
 .admin-editor input:not([type="checkbox"]), .admin-editor select, .admin-editor textarea,
 .admin-filters input, .admin-filters select {
   display: block;

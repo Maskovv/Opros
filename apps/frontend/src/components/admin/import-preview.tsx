@@ -63,14 +63,22 @@ export function ImportPreview() {
   return (
     <section className="admin-surface">
       <BackLink href="/admin/questions">{text.toBank}</BackLink>
-      <h1>{text.import}</h1>
+      <h1 id="admin-import-heading">{text.import}</h1>
       {saved !== null && <p role="status">{text.saved(saved)}</p>}
       {rows === null ? (
-        <form className="admin-editor" method="post" onSubmit={(event) => void load(event)}>
-          <label>{text.sourceFile}<input key={inputVersion} type="file" accept=".docx,.pdf" disabled={Boolean(pending)}
-            aria-describedby="import-file-hint" onChange={(event) => { setFile(event.target.files?.[0] ?? null); setError(""); }} />
-            <span className="support" id="import-file-hint">{text.fileHint}</span></label>
-          <button className="btn-primary" disabled={!file || Boolean(pending)}>{pending === "preview" ? text.reading : text.preview}</button>
+        <form className="admin-editor admin-import-upload" method="post"
+          aria-labelledby="admin-import-heading" aria-busy={pending === "preview"} onSubmit={(event) => void load(event)}>
+          <label htmlFor="admin-import-file">{text.sourceFile}</label>
+          <input id="admin-import-file" key={inputVersion} type="file" accept=".docx,.pdf" disabled={Boolean(pending)}
+            aria-invalid={Boolean(error)} aria-describedby={error ? "import-file-hint import-file-error" : "import-file-hint"}
+            onChange={(event) => { setFile(event.target.files?.[0] ?? null); setError(""); }} />
+          <p className="support" id="import-file-hint">{text.fileHint}</p>
+          {error && <p className="error" id="import-file-error" role="alert">{error}</p>}
+          <div className="admin-actions">
+            <button type="submit" className="btn-primary" disabled={!file || Boolean(pending)}>
+              {pending === "preview" ? text.reading : text.preview}
+            </button>
+          </div>
         </form>
       ) : (
         <div className="admin-editor">
@@ -97,7 +105,7 @@ export function ImportPreview() {
           </fieldset>
         </div>
       )}
-      {error && <p className="error" role="alert">{error}</p>}
+      {rows !== null && error && <p className="error" role="alert">{error}</p>}
     </section>
   );
 }
