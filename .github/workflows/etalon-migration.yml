@@ -1,0 +1,73 @@
+name: Frontend and API
+
+on:
+  pull_request:
+    paths: ['apps/**', 'deploy/etalon/**', '.github/workflows/etalon-migration.yml']
+  push:
+    branches: [main]
+    paths: ['apps/**', 'deploy/etalon/**', '.github/workflows/etalon-migration.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: webtest_ci
+          POSTGRES_USER: webtest_ci
+          POSTGRES_PASSWORD: local-ci-fixture
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U webtest_ci -d webtest_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://webtest_ci:local-ci-fixture@127.0.0.1:5432/webtest_ci
+      WEBTEST_TEST_DATABASE_URL: postgresql://webtest_ci:local-ci-fixture@127.0.0.1:5432/webtest_ci
+      CONSENT_VERSION: integration-v1
+      NEXT_PUBLIC_CONSENT_VERSION: integration-v1
+      WEBTEST_ADMIN_EMAIL: admin@webtest.example
+      WEBTEST_ADMIN_PASSWORD: synthetic-ci-admin-password
+      WEBTEST_TEST_ORIGIN: http://127.0.0.1:3335
+      BACKEND_ORIGIN: http://127.0.0.1:3335/api/v1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/*/package-lock.json
+      - name: API checks
+        working-directory: apps/backend
+        run: |
+          npm ci
+          npm run prisma:generate
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
+          npm run migrate:up
+          npm run auth:create-admin
+      - name: Frontend checks
+        working-directory: apps/frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm test
+          NODE_ENV=production npm run build
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+      - name: PostgreSQL and browser integration
+        run: |
+          PORT=3335 node apps/backend/dist/main.js &
+          trap 'kill "$!"' EXIT
+          curl --retry 20 --retry-connrefused --retry-delay 1 --fail "$WEBTEST_TEST_ORIGIN"
+          npm --prefix apps/backend run test:integration
+          npm --prefix apps/frontend run test:integration
