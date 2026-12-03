@@ -1,11 +1,3 @@
-.test-list-result-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-
-.test-list-result-row > :first-child { flex: 1 1 15rem; min-width: 0; }
 .results-summary, .result-chart-heading, .results-presentation-toolbar {
   display: flex;
   flex-wrap: wrap;

@@ -501,10 +501,26 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px
   min-height: 44px;
   padding: 0;
 }
-.test-builder-open { text-decoration: none; }
-.test-builder-open:hover > span:first-child { text-decoration: underline; }
 .test-question-picker { background: var(--page); padding: 12px; border-radius: var(--radius-control); }
 .test-builder-list { display: grid; gap: 8px; min-width: 0; padding: 0; list-style: none; }
+.test-list-demo { padding-block-end: 8px; border-block-end: 1px solid var(--rule); }
+.test-list-result-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-inline-size: 0;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
+}
+.test-list-result-details { display: grid; gap: 4px; min-inline-size: 0; }
+.test-list-result-details .admin-expandable-value { font-weight: 600; }
+.test-list-result-row .admin-actions { min-inline-size: 0; }
+.test-list-result-row svg { flex: none; }
+@media (max-width: 767px) {
+  .test-list-result-row { grid-template-columns: minmax(0, 1fr); }
+}
 .test-builder-question {
   display: flex;
   flex-wrap: wrap;

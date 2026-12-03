@@ -18,6 +18,7 @@ import { resultsText } from "../../content/results";
 import type { TestBuilderApi, TestDraft } from "../../types/test-builder";
 import { AdminIcon } from "./admin-icon";
 import { BackLink } from "./back-link";
+import { ExpandableText } from "./expandable-text";
 import { TestBuilderEditor } from "./test-builder-editor";
 import { TestQr } from "./test-qr";
 
@@ -54,25 +55,27 @@ function TestList({ api }: { api: TestBuilderApi }) {
         : <button type="button" className="btn-primary" onClick={() => setCreating(true)}>{text.create}</button>}
     </header>
     {creating ? <TestBuilderEditor initial={emptyDraft} save={create} /> : <>
-      {useAuthMocks && <div className="admin-actions">
+      {useAuthMocks && <div className="admin-actions test-list-demo">
         <TestQr slug={DEMO_TEST_SLUG} title={testFlowText.demoTitle} api={testFlowApi} />
-        <Link className="btn-secondary admin-back-link" href={testResultsPath(DEMO_RESULTS_ID)}>{resultsText.demoLink}</Link>
+        <Link className="btn-secondary btn-quiet" href={testResultsPath(DEMO_RESULTS_ID)}>{resultsText.demoLink}</Link>
       </div>}
       {tests.isPending && <p role="status">{common.loading}</p>}
       {tests.isError && <div className="admin-actions">
         <p className="error" role="alert">{common.failure}</p>
         <button type="button" className="btn-secondary" onClick={() => void tests.refetch()}>{common.retry}</button>
       </div>}
-      {tests.data && (tests.data.length ? <ul className="test-builder-list">
-        {tests.data.map((test) => <li key={test.id} className="test-list-result-row">
-          <Link className="test-builder-question test-builder-open" href={`${path}/${test.id}`}
-            aria-label={text.openTest(test.title)}>
-            <span>{test.title}</span>
-            <span className="admin-actions"><span className="support">{text.minutes(test.durationMinutes)}</span>
-              <AdminIcon name="forward" />
-            </span>
-          </Link>
-          <Link className="btn-secondary admin-back-link" href={testResultsPath(test.id)}>{resultsText.results}</Link>
+      {tests.data && (tests.data.length ? <ul className="test-builder-list" role="list" aria-label={text.section}>
+        {tests.data.map((test) => <li key={test.id} className="test-list-result-row" role="listitem">
+          <div className="test-list-result-details">
+            <ExpandableText text={test.title} />
+            <p className="support">{text.minutes(test.durationMinutes)}</p>
+          </div>
+          <div className="admin-actions">
+            <Link className="btn-secondary" href={`${path}/${test.id}`} aria-label={text.openTest(test.title)}>
+              {text.openEditor}<AdminIcon name="forward" />
+            </Link>
+            <Link className="btn-secondary btn-quiet" href={testResultsPath(test.id)}>{resultsText.results}</Link>
+          </div>
         </li>)}
       </ul> : <p>{text.empty}</p>)}
     </>}
