@@ -323,12 +323,14 @@ test(
       { cookie: admin },
       { cookie: first },
       { cookie: second },
+      { cookie: third },
       { cookie: late },
     ] = await Promise.all([
       request("/auth/login", 200, {
         method: "POST",
         body: { email: adminEmail, password: adminPassword },
       }),
+      register(),
       register(),
       register(),
       register(),
@@ -365,8 +367,8 @@ test(
     const joinPath = `/tests/runs/${run.id}/attempts`;
     const join = (cookie, status = 201) =>
       request(joinPath, status, { method: "POST", cookie, body: consent });
-    const [{ body: firstAttempt }, { body: secondAttempt }] = await Promise.all(
-      [join(first), join(second)],
+    const [{ body: firstAttempt }, { body: secondAttempt }, { body: thirdAttempt }] = await Promise.all(
+      [join(first), join(second), join(third)],
     );
     assert.deepEqual(firstAttempt.run.test.wordCloud, wordCloud);
     assert.equal(
@@ -416,19 +418,26 @@ test(
     const answer = { blockId, questionId, type: "open", value: "Практика" };
     await submit(firstAttempt, first, {
       answers: [answer],
-      words: ["Встреча", "Иванов"],
+      words: ["Встреча", "Открытость", "Вдохновение"],
     });
     await submit(firstAttempt, first, { words: ["Команда"] });
+    await submit(secondAttempt, second, { words: ["встреча", "Новаторство", "Взаимопомощь"] });
     if (databaseUrl) {
       await expireRun(run.id);
-      await submit(secondAttempt, second, { words: ["Примеры"] }, 409);
+      await submit(thirdAttempt, third, { words: ["Примеры"] }, 409);
       await submit(firstAttempt, first, { words: ["Команда"] });
       const { body: results } = await request(resultsPath, 200, {
         cookie: admin,
       });
       assert.equal(results.status, "finished");
-      assert.equal(results.submitted, 1);
-      assert.deepEqual(results.words, [{ word: "встреча", count: 1 }]);
+      assert.equal(results.submitted, 2);
+      assert.deepEqual(results.words, [
+        { word: "встреча", count: 2 },
+        { word: "вдохновение", count: 1 },
+        { word: "взаимопомощь", count: 1 },
+        { word: "новаторство", count: 1 },
+        { word: "открытость", count: 1 },
+      ]);
     }
   },
 );

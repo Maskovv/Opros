@@ -4,10 +4,27 @@ import {
   aggregateQuestion,
   assertSubmissionAnswers,
   assertSubmissionWords,
+  cloudWordFrequencies,
   parseDraft,
   parseSubmission,
   wordFrequencies,
 } from "./testing-domain";
+
+void test("counts all valid dedicated cloud words across submissions and combines case variants", () => {
+  assert.deepEqual(
+    cloudWordFrequencies([
+      ["Открытость", "Вдохновение", "Новаторство"],
+      ["открытость", "Смелость", "взаимопомощь"],
+    ]),
+    [
+      { word: "открытость", count: 2 },
+      { word: "вдохновение", count: 1 },
+      { word: "взаимопомощь", count: 1 },
+      { word: "новаторство", count: 1 },
+      { word: "смелость", count: 1 },
+    ],
+  );
+});
 
 const blockId = "c2dc89cb-9fef-45ef-b284-f5107c904f8b";
 const questionId = "c2dc89cb-9fef-45ef-b284-f5107c904f8c";

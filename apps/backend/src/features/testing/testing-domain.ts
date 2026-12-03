@@ -343,20 +343,21 @@ export function wordFrequencies(submissions: TestAnswer[][]) {
       }
     }
   }
-  return countFeedbackWords(eligible);
+  return countWords(eligible.filter((word) => feedbackWords.has(word)));
 }
 
 export function cloudWordFrequencies(submissions: string[][]) {
-  return countFeedbackWords(
-    submissions.flat().map((word) => word.normalize("NFKC").toLowerCase()),
+  return countWords(
+    submissions
+      .flat()
+      .map((word) => word.normalize("NFC").toLowerCase().replaceAll("‑", "-")),
   );
 }
 
-function countFeedbackWords(words: string[]) {
+function countWords(words: string[]) {
   const frequencies = new Map<string, number>();
   for (const word of words) {
-    if (feedbackWords.has(word))
-      frequencies.set(word, (frequencies.get(word) ?? 0) + 1);
+    frequencies.set(word, (frequencies.get(word) ?? 0) + 1);
   }
   return Array.from(frequencies, ([word, count]) => ({ word, count })).sort(
     (a, b) => b.count - a.count || a.word.localeCompare(b.word, "ru"),
