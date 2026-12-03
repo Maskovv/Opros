@@ -46,6 +46,13 @@ body {
   border: 1px solid var(--rule);
 }
 .account-panel { max-width: 640px; }
+.legal-document { max-width: 880px; grid-template-columns: minmax(0, 1fr); }
+.legal-document h2 { font-size: 1.25rem; font-weight: 600; margin-block-start: 8px; }
+.legal-document ul { list-style: disc; padding-inline-start: 24px; }
+.legal-document li + li { margin-block-start: 8px; }
+.legal-document table { width: 100%; min-width: 520px; text-align: start; }
+.legal-document :is(th, td) { border-block-end: 1px solid var(--rule); padding: 8px; vertical-align: top; }
+.legal-document tbody th { font-weight: 500; }
 .account-list { display: grid; gap: 8px; }
 .account-list h2 { font-weight: 600; }
 .account-list a { display: inline-flex; align-items: center; min-height: 44px; }
