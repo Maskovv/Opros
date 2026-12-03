@@ -8,6 +8,7 @@ import { ApiError } from "../../api/client";
 import { adminText as text } from "../../content/admin-events";
 import { createAdminEventSchema } from "../../schemas/admin-events";
 import type { AdminEvent, AdminEventListQuery } from "../../types/admin-events";
+import { copyPublicEventLink } from "./copy-public-event-link";
 import { ExpandableText } from "./expandable-text";
 import { Pagination } from "./list-controls";
 
@@ -91,7 +92,7 @@ export function EventList() {
             <tbody role="rowgroup">{query.data.items.map((event) => <tr role="row" key={event.id}>
               <th role="rowheader" scope="row">
                 <ExpandableText text={event.title} />
-                <Link href={`/e/${event.slug}`} className="table-link">{text.link}</Link>
+                <EventPublicLink href={`/e/${event.slug}`} />
               </th>
               <td role="cell">
                 <span className="admin-event-cell-label" aria-hidden="true">{text.registrationStatus}</span>
@@ -118,6 +119,26 @@ export function EventList() {
       </>}
     </section>
   );
+}
+
+function EventPublicLink({ href }: { href: string }) {
+  const [message, setMessage] = useState("");
+
+  async function copyLink() {
+    setMessage("");
+    const copied = await copyPublicEventLink(href, window.location.origin, navigator.clipboard);
+    setMessage(copied ? text.publicLinkCopied : text.publicLinkCopyFailed);
+  }
+
+  return <div className="admin-public-link">
+    <div className="admin-actions">
+      <Link href={href} className="table-link">{text.link}</Link>
+      <button type="button" className="btn-secondary btn-quiet" onClick={() => void copyLink()}>
+        {text.copyPublicLink}
+      </button>
+    </div>
+    <p className="support admin-public-link-status" role="status">{message}</p>
+  </div>;
 }
 
 function EventEditor({ event, onCancel, onSaved }: { event?: AdminEvent; onCancel(): void; onSaved(): Promise<void> }) {
