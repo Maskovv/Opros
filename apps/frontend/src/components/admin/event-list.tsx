@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { adminEventsApi } from "../../api/admin-events";
 import { ApiError } from "../../api/client";
 import { adminText as text } from "../../content/admin-events";
@@ -121,36 +121,63 @@ export function EventList() {
 }
 
 function EventEditor({ event, onCancel, onSaved }: { event?: AdminEvent; onCancel(): void; onSaved(): Promise<void> }) {
+  const editorId = useId();
+  const errorId = `${editorId}-error`;
+  const slugHintId = `${editorId}-slug-hint`;
   const [title, setTitle] = useState(event?.title ?? "");
   const [slug, setSlug] = useState(event?.slug ?? "");
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ message: string; field?: "title" | "slug" } | null>(null);
 
   async function save(submission: FormEvent<HTMLFormElement>) {
     submission.preventDefault();
     if (pending) return;
     const parsed = createAdminEventSchema.safeParse({ title: title.trim(), slug: slug.trim() });
-    if (!parsed.success) { setError(text.checkEvent); return; }
+    if (!parsed.success) {
+      const field = parsed.error.issues.length === 1 ? parsed.error.issues[0]?.path[0] : undefined;
+      setError({
+        message: text.checkEvent,
+        ...(field === "title" || field === "slug" ? { field } : {}),
+      });
+      return;
+    }
     setPending(true);
-    setError("");
+    setError(null);
     try {
       if (event) await adminEventsApi.update(event.id, parsed.data);
       else await adminEventsApi.create(parsed.data);
       await onSaved();
     } catch (failure) {
-      setError(failure instanceof ApiError && failure.code === "SLUG_ALREADY_EXISTS" ? text.duplicateSlug : text.failure);
+      setError(failure instanceof ApiError && failure.code === "SLUG_ALREADY_EXISTS"
+        ? { message: text.duplicateSlug, field: "slug" }
+        : { message: text.failure });
     } finally {
       setPending(false);
     }
   }
 
+  const fieldError = error && <p id={errorId} role="alert" className="error">{error.message}</p>;
+
   return (
-    <form method="post" noValidate className="admin-editor" onSubmit={(event) => void save(event)}>
-      <h2>{event ? text.editEvent : text.addEvent}</h2>
-      <label>{text.eventTitle}<input required value={title} onChange={(event) => setTitle(event.target.value)} /></label>
-      <label>{text.slug}<input required value={slug} aria-describedby="event-slug-hint" onChange={(event) => setSlug(event.target.value)} />
-        <span className="support" id="event-slug-hint">{text.slugHint}</span></label>
-      {error && <p role="alert" className="error">{error}</p>}
+    <form method="post" noValidate className="admin-editor admin-event-editor" aria-labelledby={editorId}
+      onSubmit={(event) => void save(event)}>
+      <h2 id={editorId}>{event ? text.editEvent : text.addEvent}</h2>
+      <div className="admin-event-editor-field">
+        <label>{text.eventTitle}<input required value={title}
+          aria-invalid={error?.field === "title"}
+          aria-describedby={error?.field === "title" ? errorId : undefined}
+          onChange={(event) => setTitle(event.target.value)} /></label>
+        {error?.field === "title" && fieldError}
+      </div>
+      <div className="admin-event-editor-field">
+        <label>{text.slug}<input required value={slug}
+          aria-invalid={error?.field === "slug"}
+          aria-describedby={error?.field === "slug" ? `${slugHintId} ${errorId}` : slugHintId}
+          onChange={(event) => setSlug(event.target.value)} /></label>
+        <p className="support" id={slugHintId}>{text.slugHint}</p>
+        {error?.field === "slug" && fieldError}
+      </div>
+      {error && !error.field && fieldError}
       <div className="admin-actions"><button className="btn-primary" disabled={pending}>{pending ? text.saving : text.save}</button>
         <button type="button" className="btn-secondary" onClick={onCancel} disabled={pending}>{text.cancel}</button></div>
     </form>
