@@ -98,13 +98,13 @@ export function EventList() {
                 <span className="admin-responsive-cell-label" aria-hidden="true">{text.registrationStatus}</span>
                 <div className="admin-event-meta">
                 <span className={`admin-event-status admin-event-status-${event.registrationStatus}`}>{text[event.registrationStatus]}</span>
-                <button className="btn-secondary btn-quiet" type="button" disabled={Boolean(pending || editing)}
-                  onClick={() => setEditing(event)}>{text.edit}</button>
               </div></td>
               <td role="cell">
                 <span className="admin-responsive-cell-label" aria-hidden="true">{text.actions}</span>
                 <div className="admin-actions admin-event-actions">
                 <Link className="btn-secondary" href={`/admin/events/${event.id}/form`}>{text.editor}</Link>
+                <button className="btn-secondary btn-quiet" type="button" disabled={Boolean(pending || editing)}
+                  onClick={() => setEditing(event)}>{text.edit}</button>
                 <button className="btn-secondary btn-quiet" type="button" disabled={Boolean(pending || editing)} onClick={() => void act(event, "status")}>
                   {event.registrationStatus === "open" ? text.closeRegistration : text.openRegistration}
                 </button>
@@ -132,7 +132,7 @@ function EventPublicLink({ href }: { href: string }) {
 
   return <div className="admin-public-link">
     <div className="admin-actions">
-      <Link href={href} className="table-link">{text.link}</Link>
+      <Link href={`${href}?preview=events`} className="table-link">{text.link}</Link>
       <button type="button" className="btn-secondary btn-quiet" onClick={() => void copyLink()}>
         {text.copyPublicLink}
       </button>

@@ -114,7 +114,8 @@ function ResultsContent({ data, refreshing, refresh }: { data: FinishedResults; 
       </section>)}
     {codes.length > 0 && <section className="result-block" aria-label={text.respondents}>
       <h2>{text.respondents}</h2>
-      <div className="admin-actions"><Link href={RESPONDENT_SEARCH_PATH} className="btn-secondary btn-quiet">{text.find}</Link></div>
+      <div className="admin-actions"><Link href={`${RESPONDENT_SEARCH_PATH}?${new URLSearchParams({ fromTest: data.id })}`}
+        className="btn-secondary btn-quiet">{text.find}</Link></div>
       <div className="results-table-scroll">
         <table className="results-table">
           <thead><tr><th scope="col">{text.code}</th></tr></thead>

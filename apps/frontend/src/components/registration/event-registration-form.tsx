@@ -2,14 +2,18 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { ApiError } from "../../api/client";
 import { registrationsApi } from "../../api/registrations";
 import { MOCK_CONSENT_VERSION, useAuthMocks } from "../../config/auth";
 import { legal } from "../../content/legal";
 import { registrationText as text } from "../../content/registration";
+import { adminText } from "../../content/admin-events";
+import { common } from "../../content/common";
+import { legalDocumentPath } from "../../config/legal-navigation";
 import type { RegistrationForm } from "../../types/registration";
+import { BackLink } from "../admin/back-link";
 import { submitEventRegistration } from "./validate-registration";
 
 type FormValues = { fields: string[]; consent: boolean };
@@ -20,7 +24,7 @@ function unavailableMessage(error: unknown) {
   if (error.code === "REGISTRATION_CLOSED") return text.closed;
 }
 
-export function EventRegistration({ slug }: { slug: string }) {
+export function EventRegistration({ slug, preview }: { slug: string; preview?: boolean }) {
   const query = useQuery({
     queryKey: ["event-registration-form", slug],
     queryFn: () => registrationsApi.getForm(slug),
@@ -29,21 +33,24 @@ export function EventRegistration({ slug }: { slug: string }) {
     refetchOnReconnect: false,
   });
 
-  if (query.isPending) return <section className="panel" role="status">{text.loading}</section>;
+  let content: ReactNode;
+  if (query.isPending) content = <p role="status">{text.loading}</p>;
   if (query.isError) {
     const unavailable = unavailableMessage(query.error);
-    return (
-      <section className="panel">
+    content = <>
         <h1>{text.heading}</h1>
         <p role="alert">{unavailable ?? text.loadFailed}</p>
         {!unavailable && <button type="button" className="btn-primary" onClick={() => void query.refetch()}>{text.retry}</button>}
-      </section>
-    );
+      </>;
   }
-  return <RegistrationFields slug={slug} form={query.data} />;
+  if (query.isSuccess) content = <RegistrationFields slug={slug} form={query.data} preview={preview} />;
+  return <section className="panel">
+    <BackLink href={preview ? "/admin/events" : "/"}>{preview ? adminText.backToEvents : common.home}</BackLink>
+    {content}
+  </section>;
 }
 
-function RegistrationFields({ slug, form }: { slug: string; form: RegistrationForm }) {
+function RegistrationFields({ slug, form, preview }: { slug: string; form: RegistrationForm; preview?: boolean }) {
   const version = useAuthMocks ? MOCK_CONSENT_VERSION : legal.approvedVersion;
   const available = Boolean(version.trim());
   const inFlight = useRef(false);
@@ -94,11 +101,12 @@ function RegistrationFields({ slug, form }: { slug: string; form: RegistrationFo
   }
 
   if (registered) {
-    return <section className="panel" role="status"><h1>{text.success}</h1><p>{form.title}</p></section>;
+    return <div role="status"><h1>{text.success}</h1><p>{form.title}</p></div>;
   }
 
+  const currentPath = `/e/${encodeURIComponent(slug)}${preview ? "?preview=events" : ""}`;
   return (
-    <section className="panel">
+    <>
       <h1>{text.heading}</h1>
       <p>{form.title}</p>
       <form method="post" noValidate className="form" onSubmit={(event) => { void handleSubmit(submit)(event); }}>
@@ -122,8 +130,8 @@ function RegistrationFields({ slug, form }: { slug: string; form: RegistrationFo
           <p className="support">{legal.undertaking}</p>
           {version && <p className="support">{useAuthMocks ? legal.mockVersion(version) : legal.version(version)}</p>}
           <nav className="legal-links">
-            <Link href="/privacy">{legal.privacyTitle}</Link>
-            <Link href="/consent">{legal.consentTitle}</Link>
+            <Link href={legalDocumentPath("/privacy", currentPath)}>{legal.privacyTitle}</Link>
+            <Link href={legalDocumentPath("/consent", currentPath)}>{legal.consentTitle}</Link>
           </nav>
         </div>
         {!available && <p className="support">{text.unavailable}</p>}
@@ -132,6 +140,6 @@ function RegistrationFields({ slug, form }: { slug: string; form: RegistrationFo
           {isSubmitting ? text.pending : text.submit}
         </button>
       </form>
-    </section>
+    </>
   );
 }

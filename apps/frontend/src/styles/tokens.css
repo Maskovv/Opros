@@ -39,20 +39,8 @@
   --admin-status-closed-bg: var(--admin-raised);
   --admin-status-closed-text: light-dark(var(--admin-disabled-text), var(--admin-muted));
 }
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --page: #221f1c;
-  --surface: #2c2925;
-  --ink: #f7f5f2;
-  --muted: #ccc5bb;
-  --accent: #8cd4ca;
-  --on-accent: #162623;
-  --border: #938a7e;
-  --rule: #534c43;
-  --error: #ffaaa1;
-}
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) {
+  :root {
     color-scheme: dark;
     --page: #221f1c;
     --surface: #2c2925;

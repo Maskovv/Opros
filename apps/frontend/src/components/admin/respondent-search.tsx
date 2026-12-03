@@ -5,14 +5,18 @@ import { usePathname } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { testFlowApi } from "../../api/test-flow";
 import { RESPONDENT_SEARCH_PATH } from "../../config/test-flow";
+import { testResultsPath } from "../../config/results";
 import { testFlowText as text } from "../../content/test-flow";
+import { resultsText } from "../../content/results";
 import { isRespondentCode } from "../../lib/respondent-code";
 import type { RespondentProfile, RespondentResult, TestAnswer, TestFlowApi } from "../../types/test-flow";
+import { BackLink } from "./back-link";
 
-export function RespondentSearch() {
+export function RespondentSearch({ fromTest }: { fromTest?: string }) {
   const pathname = usePathname();
   if (pathname !== RESPONDENT_SEARCH_PATH) return null;
   return <section className="admin-surface">
+    {fromTest && <BackLink href={testResultsPath(fromTest)}>{resultsText.backToResults}</BackLink>}
     <h1>{text.respondents}</h1>
     <SearchForm api={testFlowApi} />
   </section>;

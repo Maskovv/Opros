@@ -23,3 +23,10 @@ it("usesRoleHomeWhenReturnPathIsInvalid", () => {
   expect(authenticatedHome("user", "/me")).toBe("/me");
   expect(authenticatedHome("user", "/t/demo")).toBe("/t/demo");
 });
+
+it("keeps the previous run marker across sign-in and rejects other query parameters", () => {
+  const join = "/t/demo?after=bde1d162-1b7e-465a-8ff9-a85ef4848796";
+  expect(authenticatedHome("user", join)).toBe(join);
+  expect(testReturnPath(`${join}&after=another`)).toBeNull();
+  expect(testReturnPath("/t/demo?after=https://example.invalid")).toBeNull();
+});

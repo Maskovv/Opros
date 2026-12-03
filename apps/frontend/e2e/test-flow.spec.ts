@@ -124,8 +124,8 @@ test("QR открывает демо в новом браузере, ответ�
   for (const width of [360, 768, 1280]) {
     await page.setViewportSize({ width, height: 800 });
     for (const theme of ["light", "dark"]) {
-      await page.getByLabel("Тема оформления").selectOption(theme);
-      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await page.emulateMedia({ colorScheme: theme as "light" | "dark" });
+      await expect(page.locator("html")).toHaveCSS("color-scheme", theme);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       expect((await score.boundingBox())?.height).toBeGreaterThanOrEqual(44);
       await score.hover();

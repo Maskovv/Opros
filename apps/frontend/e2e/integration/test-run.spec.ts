@@ -129,6 +129,19 @@ test("QR, separate consent, shared run, retries and role restrictions", async ({
     expect(stored).not.toContain(answer);
     expect(stored).not.toContain(entries[0].code);
 
+    await expect(presentation.getByRole("heading", { name: "Облако слов" })).toBeVisible({ timeout: 22_000 });
+    await expect(presentation.getByText("практика", { exact: true })).toBeVisible();
+    await expect(qr).toHaveCount(0);
+    await presentation.getByRole("button", { name: "Подготовить новый запуск" }).click();
+    await expect(qr).toBeVisible();
+    const nextLink = await publicLink.getAttribute("href");
+    expect(nextLink).toBe(`${link}?after=${started.id}`);
+    await phone.goto(nextLink!);
+    await expect(phone.getByText("Ждём старта от ведущего.")).toBeVisible();
+    await expect(phone.getByText("Тест завершён.")).toHaveCount(0);
+    await presentation.getByRole("button", { name: "Старт", exact: true }).click();
+    await expect(phone.getByRole("button", { name: "Перейти к вопросам" })).toBeVisible();
+
   } finally {
     await participant.close();
     await organizer.close();

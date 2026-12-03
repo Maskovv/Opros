@@ -7,14 +7,16 @@ import encodeQR from "qr";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { testBuilderApi } from "../../api/test-builder";
 import { testFlowApi } from "../../api/test-flow";
-import { DEMO_TEST_SLUG, PUBLIC_TEST_PATH } from "../../config/test-flow";
+import { DEMO_TEST_SLUG, testEntryPath } from "../../config/test-flow";
 import { testLaunchPath } from "../../config/test-launch";
 import { useAuthMocks } from "../../config/auth";
 import { ADMIN_TESTS_PATH, testResultsQueryKey } from "../../config/results";
 import { testFlowText as text } from "../../content/test-flow";
+import { resultsText } from "../../content/results";
 import type { TestFlowApi, TestRun } from "../../types/test-flow";
 import type { TestResults } from "../../types/results";
 import { getRemainingSeconds } from "../test-flow/attempt-state";
+import { WordCloud } from "../charts/word-cloud";
 
 const subscribe = () => () => {};
 const currentOrigin = () => window.location.origin;
@@ -33,7 +35,6 @@ export function TestQrPage({ slug }: { slug: string }) {
   const origin = useSyncExternalStore(subscribe, currentOrigin, serverOrigin);
   const [fullscreen, setFullscreen] = useState(false);
   const test = useQuery({ queryKey: ["admin", "test", slug], queryFn: () => testBuilderApi.get(slug), retry: false });
-  const href = `${PUBLIC_TEST_PATH}/${slug}`;
 
   useEffect(() => {
     const changed = () => setFullscreen(document.fullscreenElement === content.current);
@@ -59,7 +60,7 @@ export function TestQrPage({ slug }: { slug: string }) {
         <p role="alert" className="error">{text.loadFailure}</p>
         <button type="button" className="btn-primary" onClick={() => void test.refetch()}>{text.retry}</button>
       </div> : test.data && origin ? <Presentation api={testFlowApi} slug={slug} title={test.data.title}
-        headingId={headingId} url={new URL(href, origin).href} href={href} demo={false} close={close} />
+        headingId={headingId} origin={origin} demo={false} close={close} />
         : <p className="test-presentation-body" role="status">{text.loading}</p>}
     </div>
   </section>;
@@ -80,7 +81,6 @@ function MockTestQr({ slug, title, api }: { slug: string; title: string; api: Te
   const trigger = useRef<HTMLButtonElement>(null);
   const origin = useSyncExternalStore(subscribe, currentOrigin, serverOrigin);
   const demo = slug === DEMO_TEST_SLUG;
-  const href = `${PUBLIC_TEST_PATH}/${slug}`;
 
   function close() {
     if (document.fullscreenElement === content.current) void document.exitFullscreen().catch(() => {});
@@ -113,14 +113,14 @@ function MockTestQr({ slug, title, api }: { slug: string; title: string; api: Te
       <div className="test-presentation-content test-qr-content" ref={content}>
         <PresentationToolbar close={close} />
         {open && origin && <Presentation api={api} slug={slug} title={title} headingId={headingId}
-          url={new URL(href, origin).href} href={href} demo={demo} close={close} />}
+          origin={origin} demo={demo} close={close} />}
       </div>
     </dialog>
   </>;
 }
 
-function Presentation({ api, slug, title, headingId, url, href, demo, close }: {
-  api: TestFlowApi; slug: string; title: string; headingId: string; url: string; href: string; demo: boolean; close: () => void;
+function Presentation({ api, slug, title, headingId, origin, demo, close }: {
+  api: TestFlowApi; slug: string; title: string; headingId: string; origin: string; demo: boolean; close: () => void;
 }) {
   const client = useQueryClient();
   const key = ["test-run", slug];
@@ -130,6 +130,7 @@ function Presentation({ api, slug, title, headingId, url, href, demo, close }: {
   const [finishing, setFinishing] = useState(false);
   const [finishFailed, setFinishFailed] = useState(false);
   const [now, setNow] = useState(Date.now);
+  const [presentedRunId, setPresentedRunId] = useState<string>();
   const confirm = useRef<HTMLDialogElement>(null);
   const finishTrigger = useRef<HTMLButtonElement>(null);
   const finishHeadingId = useId();
@@ -139,8 +140,17 @@ function Presentation({ api, slug, title, headingId, url, href, demo, close }: {
     return () => window.clearInterval(interval);
   }, []);
   const seconds = run.data ? getRemainingSeconds(run.data.submissionClosesAtMs ?? run.data.deadlineMs, now) : 0;
+  const runId = run.data?.id;
+  if (seconds > 0 && runId !== presentedRunId) setPresentedRunId(runId);
+  const ended = seconds === 0 && runId !== undefined && runId === presentedRunId;
   const receiving = run.data?.finishRequestedAtMs !== undefined && seconds > 0;
   const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  const href = testEntryPath(slug, seconds === 0 ? runId : undefined);
+  const canShowQr = !ended && !run.isPending && (!run.isError || Boolean(run.data));
+  const showCloud = ended && run.data?.showWordCloud === true;
+  const result = useQuery({ queryKey: testResultsQueryKey(slug), queryFn: () => api.getResults(slug),
+    enabled: showCloud, retry: false,
+    refetchInterval: ({ state }) => showCloud && state.data?.status !== "finished" ? 1000 : false });
 
   async function cacheRun(updated: TestRun) {
     await client.cancelQueries({ queryKey: key });
@@ -164,12 +174,21 @@ function Presentation({ api, slug, title, headingId, url, href, demo, close }: {
   }
 
   return <div className="test-presentation-body">
-    <h1 id={headingId}>{seconds > 0 ? run.data?.test.title : title}</h1>
-    <QrCanvas url={url} />
+    <h1 id={headingId}>{seconds > 0 || ended ? run.data?.test.title : title}</h1>
+    {showCloud ? <section className="test-qr-cloud" aria-label={resultsText.words}>
+      <h2>{resultsText.words}</h2>
+      {result.isError ? <><p role="alert">{resultsText.error}</p>
+        <button type="button" className="btn-secondary" onClick={() => void result.refetch()}>{resultsText.retry}</button></>
+        : result.data?.status === "finished" ? <WordCloud words={result.data.words} />
+        : <p role="status">{resultsText.loading}</p>}
+    </section> : ended ? <p role="status">{text.closed}</p>
+      : canShowQr ? <QrCanvas url={new URL(href, origin).href} />
+      : run.isPending && <p role="status">{text.loading}</p>}
     {receiving && <p role="status">{text.finishReceiving}</p>}
     {seconds > 0 && <p role="timer">{text.remaining} {clock}</p>}
     <div className="admin-actions test-qr-actions">
-      {seconds === 0 && <button type="button" className="btn-primary" disabled={starting || run.isPending} onClick={async () => {
+      {ended && <button type="button" className="btn-primary" onClick={() => setPresentedRunId(undefined)}>{text.prepareNext}</button>}
+      {seconds === 0 && !ended && <button type="button" className="btn-primary" disabled={starting || run.isPending} onClick={async () => {
         setStarting(true);
         setFailed(false);
         try {
@@ -188,10 +207,10 @@ function Presentation({ api, slug, title, headingId, url, href, demo, close }: {
       }}>{starting ? text.launching : text.launch}</button>}
       {seconds > 0 && !receiving && <button type="button" className="btn-secondary btn-danger" ref={finishTrigger}
         onClick={() => { setFinishFailed(false); confirm.current?.showModal(); }}>{text.finish}</button>}
-      <Link className="btn-secondary test-presentation-public" href={href}
+      {canShowQr && <Link className="btn-secondary test-presentation-public" href={href}
         target={useAuthMocks ? undefined : "_blank"} rel={useAuthMocks ? undefined : "noopener"}
         aria-label={useAuthMocks ? undefined : `${text.openTest}, ${text.newTab}`}
-        onClick={useAuthMocks ? close : undefined}>{demo ? text.openDemo : text.openTest}</Link>
+        onClick={useAuthMocks ? close : undefined}>{demo ? text.openDemo : text.openTest}</Link>}
     </div>
     {(failed || run.isError) && <p role="alert" className="error">{text.launchFailure}</p>}
     {useAuthMocks && <p className="support">{demo ? text.demoHint : text.savedHint}</p>}

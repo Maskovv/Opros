@@ -2,12 +2,13 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useParams, usePathname, useRouter } from "next/navigation";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import { testFlowApi } from "../../api/test-flow";
 import { MOCK_CONSENT_VERSION, useAuthMocks } from "../../config/auth";
+import { legalDocumentPath } from "../../config/legal-navigation";
 import { MAX_WORD_CLOUD_WORD_LENGTH, MAX_WORD_CLOUD_WORDS } from "../../config/limits";
-import { PUBLIC_TEST_PATH, TEST_RECEIPT_PATH } from "../../config/test-flow";
+import { isTestRunId, PREVIOUS_TEST_RUN_PARAM, PUBLIC_TEST_PATH, TEST_RECEIPT_PATH, testEntryPath } from "../../config/test-flow";
 import { legal } from "../../content/legal";
 import { testFlowText as text } from "../../content/test-flow";
 import { getEmoji } from "../../lib/emoji";
@@ -16,31 +17,38 @@ import type { Question } from "../../types/questions";
 import type { PublicTest, TestAnswer, TestAttempt as StartedAttempt, TestFlowApi, TestSubmission } from "../../types/test-flow";
 import { common } from "../../content/common";
 import { SessionFailure } from "../auth/protected-content";
-import { authPagePath, testReturnPath } from "../auth/route-access";
+import { authPagePath, roleHome, testReturnPath } from "../auth/route-access";
+import { BackLink } from "../admin/back-link";
 import { useSession } from "../auth/session";
 import { createAttemptSubmission, getRemainingSeconds } from "./attempt-state";
 
 export function TestRunner({ slug }: { slug: string }) {
   const pathname = usePathname();
   const params = useParams<{ slug?: string }>();
+  const marker = useSearchParams().get(PREVIOUS_TEST_RUN_PARAM);
   if (!pathname.startsWith(`${PUBLIC_TEST_PATH}/`) || params.slug !== slug) return null;
-  return <TestAccess slug={slug} api={testFlowApi} />;
+  const after = marker && isTestRunId(marker) ? marker : undefined;
+  return <TestAccess key={`${slug}:${after ?? ""}`} slug={slug} after={after} api={testFlowApi} />;
 }
 
-function TestAccess({ slug, api }: { slug: string; api: TestFlowApi }) {
+function TestAccess({ slug, api, after }: { slug: string; api: TestFlowApi; after?: string }) {
   const session = useSession(true);
-  const next = testReturnPath(`${PUBLIC_TEST_PATH}/${slug}`);
+  const next = testReturnPath(testEntryPath(slug, after));
   if (!next) return <section className="panel"><h1>{text.title}</h1><p>{text.unavailable}</p></section>;
   if (session.isPending) return <section className="panel" role="status">{common.loading}</section>;
   if (session.isError) return <SessionFailure retry={() => { void session.refetch(); }} />;
   if (!session.data) return <section className="panel">
+    <BackLink href="/">{common.home}</BackLink>
     <h1>{text.title}</h1><p>{text.signInHint}</p>
     <Link className="btn-primary test-flow-sign-in" href={authPagePath("/login", next)}>{text.signIn}</Link>
   </section>;
-  return <TestLoader key={session.data.user.id} slug={slug} api={api} />;
+  return <div className="public-test-layout">
+    <BackLink href={roleHome(session.data.user.role)}>{common.back}</BackLink>
+    <TestLoader key={session.data.user.id} slug={slug} api={api} after={after} />
+  </div>;
 }
 
-function TestLoader({ slug, api }: { slug: string; api: TestFlowApi }) {
+function TestLoader({ slug, api, after }: { slug: string; api: TestFlowApi; after?: string }) {
   const query = useQuery({ queryKey: ["public-test", slug], queryFn: () => api.getTest(slug),
     retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false });
   if (query.isPending) return <section className="panel" role="status">{text.loading}</section>;
@@ -49,10 +57,10 @@ function TestLoader({ slug, api }: { slug: string; api: TestFlowApi }) {
     <button type="button" className="btn-primary" onClick={() => void query.refetch()}>{text.retry}</button>
   </section>;
   if (!query.data) return <section className="panel"><h1>{text.title}</h1><p>{text.unavailable}</p></section>;
-  return <TestStart test={query.data} api={api} />;
+  return <TestStart test={query.data} api={api} after={after} />;
 }
 
-function TestStart({ test, api }: { test: PublicTest; api: TestFlowApi }) {
+function TestStart({ test, api, after }: { test: PublicTest; api: TestFlowApi; after?: string }) {
   const [consent, setConsent] = useState(false);
   const [ready, setReady] = useState(false);
   const [now, setNow] = useState(Date.now);
@@ -65,9 +73,10 @@ function TestStart({ test, api }: { test: PublicTest; api: TestFlowApi }) {
   const run = useQuery({ queryKey: ["test-run", test.slug], queryFn: () => api.getRun(test.slug),
     retry: false, enabled: !attempt, refetchInterval: 1000 });
   const joinAfterStart = useEffectEvent((runId: string) => join.mutate(runId));
-  const deadline = run.data?.deadlineMs;
-  const runId = run.data?.id;
-  const closed = run.data?.finishRequestedAtMs !== undefined || (deadline !== undefined && now >= deadline);
+  const current = run.data?.id === after ? null : run.data;
+  const deadline = current?.deadlineMs;
+  const runId = current?.id;
+  const closed = current?.finishRequestedAtMs !== undefined || (deadline !== undefined && now >= deadline);
 
   useEffect(() => {
     if (attempt) return;
@@ -81,7 +90,8 @@ function TestStart({ test, api }: { test: PublicTest; api: TestFlowApi }) {
   }, [ready, consent, runId, closed, join.isIdle]);
 
   if (attempt) return <TestAttempt api={api} attempt={attempt} version={version} />;
-  const displayed = run.data?.test ?? test;
+  const displayed = current?.test ?? test;
+  const entryPath = testEntryPath(test.slug, after);
   return <section className="panel test-flow-panel">
     <h1>{displayed.title}</h1><p>{text.duration(displayed.durationMinutes)}</p>
     {closed && <p role="status">{text.closed}</p>}
@@ -106,8 +116,8 @@ function TestStart({ test, api }: { test: PublicTest; api: TestFlowApi }) {
         <p className="support">{legal.undertaking}</p>
         {version && <p className="support">{useAuthMocks ? legal.mockVersion(version) : legal.version(version)}</p>}
         <nav className="legal-links">
-          <Link href="/privacy">{legal.privacyTitle}</Link>
-          <Link href="/consent">{legal.consentTitle}</Link>
+          <Link href={legalDocumentPath("/privacy", entryPath)}>{legal.privacyTitle}</Link>
+          <Link href={legalDocumentPath("/consent", entryPath)}>{legal.consentTitle}</Link>
         </nav>
       </div>
       {!version.trim() && <p className="support">{text.consentUnavailable}</p>}

@@ -1,4 +1,4 @@
-import { PUBLIC_TEST_PATH, TEST_RETURN_PARAM } from "../../config/test-flow";
+import { isTestRunId, PREVIOUS_TEST_RUN_PARAM, PUBLIC_TEST_PATH, TEST_RETURN_PARAM } from "../../config/test-flow";
 import type { Role } from "../../types/auth";
 
 export type ProtectedArea = "account" | "admin";
@@ -11,8 +11,11 @@ export function roleHome(role: Role) {
 export function testReturnPath(value: string | string[] | undefined) {
   const prefix = `${PUBLIC_TEST_PATH}/`;
   if (typeof value !== "string" || !value.startsWith(prefix)) return null;
-  const slug = value.slice(prefix.length);
-  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(slug) ? value : null;
+  const [slug, query, extra] = value.slice(prefix.length).split("?");
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(slug) || extra !== undefined) return null;
+  if (query === undefined) return value;
+  const marker = `${PREVIOUS_TEST_RUN_PARAM}=`;
+  return query.startsWith(marker) && isTestRunId(query.slice(marker.length)) ? value : null;
 }
 
 export function authenticatedHome(role: Role, next: string | undefined) {

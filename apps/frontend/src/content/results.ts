@@ -51,4 +51,5 @@ export const resultsText = {
   next: "Далее",
   slide: (current: number, total: number) => `${current} из ${total}`,
   back: "К тестам",
+  backToResults: "К результатам",
 };
