@@ -17,6 +17,8 @@ export const adminText = {
   export: "Скачать таблицу", exporting: "Готовим таблицу…",
   exportName: "Регистрации.xlsx", duplicateSlug: "Этот адрес уже используется.",
   checkEvent: "Проверьте название и адрес мероприятия.", notFound: "Мероприятие не найдено.",
+  eventTitleRequired: "Введите название мероприятия.",
+  eventSlugInvalid: "Введите адрес строчными латинскими буквами и цифрами.",
   form: "Форма регистрации", backToEvents: "К мероприятиям", fieldLabel: "Подпись поля",
   fieldType: "Тип поля", required: "Обязательное поле", addField: "Добавить поле",
   noFields: "Пока нет полей.", drag: "Перетащить", up: "Выше", down: "Ниже", saved: "Форма сохранена.",

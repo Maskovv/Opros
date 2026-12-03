@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { adminEventsApi } from "../../api/admin-events";
 import { ApiError } from "../../api/client";
 import { adminText as text } from "../../content/admin-events";
@@ -43,6 +43,18 @@ function FormDraft({ id, eventTitle, initial }: { id: string; eventTitle: string
   const [hasSavedForm, setHasSavedForm] = useState(Boolean(initial.fields.length));
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [feedback, setFeedback] = useState<"saved" | "deleted" | "conflict" | "invalid" | "error" | null>(null);
+  const deleteTrigger = useRef<HTMLButtonElement>(null);
+  const cancelDeleteButton = useRef<HTMLButtonElement>(null);
+  const restoreDeleteFocus = useRef(false);
+
+  useEffect(() => {
+    if (confirmDelete) {
+      cancelDeleteButton.current?.focus();
+    } else if (restoreDeleteFocus.current) {
+      restoreDeleteFocus.current = false;
+      deleteTrigger.current?.focus();
+    }
+  }, [confirmDelete]);
 
   function updateFields(update: (fields: Field[]) => Field[]) {
     setDraft((current) => ({ ...current, fields: update(current.fields) }));
@@ -177,10 +189,13 @@ function FormDraft({ id, eventTitle, initial }: { id: string; eventTitle: string
               <p id={deletePromptId}>{text.deleteFormPrompt(eventTitle)}</p>
               <div className="admin-actions">
                 <button type="button" className="btn-secondary btn-danger" onClick={() => void deleteForm()}>{text.deleteForm}</button>
-                <button type="button" className="btn-secondary" onClick={() => setConfirmDelete(false)}>{text.cancel}</button>
+                <button ref={cancelDeleteButton} type="button" className="btn-secondary" onClick={() => {
+                  restoreDeleteFocus.current = true;
+                  setConfirmDelete(false);
+                }}>{text.cancel}</button>
               </div>
             </div>
-            : <button className="btn-secondary btn-danger" type="button" disabled={feedback === "conflict"}
+            : <button ref={deleteTrigger} className="btn-secondary btn-danger" type="button" disabled={feedback === "conflict"}
               onClick={() => setConfirmDelete(true)}>{text.deleteForm}</button>}
         </div>}
       </fieldset>

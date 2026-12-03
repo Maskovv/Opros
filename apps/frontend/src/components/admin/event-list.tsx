@@ -143,23 +143,23 @@ function EventPublicLink({ href }: { href: string }) {
 
 function EventEditor({ event, onCancel, onSaved }: { event?: AdminEvent; onCancel(): void; onSaved(): Promise<void> }) {
   const editorId = useId();
-  const errorId = `${editorId}-error`;
+  const titleErrorId = `${editorId}-title-error`;
+  const slugErrorId = `${editorId}-slug-error`;
   const slugHintId = `${editorId}-slug-hint`;
   const [title, setTitle] = useState(event?.title ?? "");
   const [slug, setSlug] = useState(event?.slug ?? "");
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<{ message: string; field?: "title" | "slug" } | null>(null);
+  const [error, setError] = useState<{ title?: string; slug?: string; form?: string } | null>(null);
 
   async function save(submission: FormEvent<HTMLFormElement>) {
     submission.preventDefault();
     if (pending) return;
     const parsed = createAdminEventSchema.safeParse({ title: title.trim(), slug: slug.trim() });
     if (!parsed.success) {
-      const field = parsed.error.issues.length === 1 ? parsed.error.issues[0]?.path[0] : undefined;
-      setError({
-        message: text.checkEvent,
-        ...(field === "title" || field === "slug" ? { field } : {}),
-      });
+      const fields = parsed.error.issues.map((issue) => issue.path[0]);
+      const title = fields.includes("title") ? text.eventTitleRequired : undefined;
+      const slug = fields.includes("slug") ? text.eventSlugInvalid : undefined;
+      setError(title || slug ? { title, slug } : { form: text.checkEvent });
       return;
     }
     setPending(true);
@@ -170,14 +170,12 @@ function EventEditor({ event, onCancel, onSaved }: { event?: AdminEvent; onCance
       await onSaved();
     } catch (failure) {
       setError(failure instanceof ApiError && failure.code === "SLUG_ALREADY_EXISTS"
-        ? { message: text.duplicateSlug, field: "slug" }
-        : { message: text.failure });
+        ? { slug: text.duplicateSlug }
+        : { form: text.failure });
     } finally {
       setPending(false);
     }
   }
-
-  const fieldError = error && <p id={errorId} role="alert" className="error">{error.message}</p>;
 
   return (
     <form method="post" noValidate className="admin-editor admin-event-editor" aria-labelledby={editorId}
@@ -185,20 +183,20 @@ function EventEditor({ event, onCancel, onSaved }: { event?: AdminEvent; onCance
       <h2 id={editorId}>{event ? text.editEvent : text.addEvent}</h2>
       <div className="admin-event-editor-field">
         <label>{text.eventTitle}<input required value={title}
-          aria-invalid={error?.field === "title"}
-          aria-describedby={error?.field === "title" ? errorId : undefined}
+          aria-invalid={Boolean(error?.title)}
+          aria-describedby={error?.title ? titleErrorId : undefined}
           onChange={(event) => setTitle(event.target.value)} /></label>
-        {error?.field === "title" && fieldError}
+        {error?.title && <p id={titleErrorId} role="alert" className="error">{error.title}</p>}
       </div>
       <div className="admin-event-editor-field">
         <label>{text.slug}<input required value={slug}
-          aria-invalid={error?.field === "slug"}
-          aria-describedby={error?.field === "slug" ? `${slugHintId} ${errorId}` : slugHintId}
+          aria-invalid={Boolean(error?.slug)}
+          aria-describedby={error?.slug ? `${slugHintId} ${slugErrorId}` : slugHintId}
           onChange={(event) => setSlug(event.target.value)} /></label>
         <p className="support" id={slugHintId}>{text.slugHint}</p>
-        {error?.field === "slug" && fieldError}
+        {error?.slug && <p id={slugErrorId} role="alert" className="error">{error.slug}</p>}
       </div>
-      {error && !error.field && fieldError}
+      {error?.form && <p role="alert" className="error">{error.form}</p>}
       <div className="admin-actions"><button className="btn-primary" disabled={pending}>{pending ? text.saving : text.save}</button>
         <button type="button" className="btn-secondary" onClick={onCancel} disabled={pending}>{text.cancel}</button></div>
     </form>
