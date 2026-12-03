@@ -1,0 +1,47 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AccountRole {
+  admin
+  user
+
+  @@map("account_role")
+}
+
+model Account {
+  id           String           @id @default(uuid()) @db.Uuid
+  email        String           @unique
+  passwordHash String           @map("password_hash")
+  role         AccountRole      @default(user)
+  consents     AccountConsent[]
+  sessions     Session[]
+
+  @@map("account")
+}
+
+model AccountConsent {
+  id          String   @id @default(uuid()) @db.Uuid
+  accountId   String   @db.Uuid @map("account_id")
+  version     String
+  consentedAt DateTime @default(now()) @db.Timestamptz @map("consented_at")
+  account     Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@map("account_consent")
+}
+
+model Session {
+  tokenHash String   @id @map("token_hash")
+  accountId String   @db.Uuid @map("account_id")
+  expiresAt DateTime @db.Timestamptz @map("expires_at")
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@index([expiresAt])
+  @@map("session")
+}

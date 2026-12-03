@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  aggregateQuestion,
+  assertSubmissionAnswers,
+  parseDraft,
+  parseSubmission,
+  wordFrequencies,
+} from "./testing-domain";
+
+const blockId = "c2dc89cb-9fef-45ef-b284-f5107c904f8b";
+const questionId = "c2dc89cb-9fef-45ef-b284-f5107c904f8c";
+const draft = {
+  title: "Отзыв",
+  durationMinutes: 5,
+  showWordCloud: true,
+  blocks: [
+    {
+      id: blockId,
+      questions: [
+        { id: questionId, type: "rating", scale: 5, text: "Оцените встречу" },
+      ],
+    },
+  ],
+};
+
+void test("enforces draft limits and disallows duplicate question identifiers in one block", () => {
+  assert.throws(() => parseDraft({ ...draft, durationMinutes: 4 }));
+  assert.throws(() => parseDraft({ ...draft, durationMinutes: 11 }));
+  assert.throws(() =>
+    parseDraft({
+      ...draft,
+      blocks: [
+        {
+          ...draft.blocks[0],
+          questions: Array.from(
+            { length: 6 },
+            () => draft.blocks[0].questions[0],
+          ),
+        },
+      ],
+    }),
+  );
+  assert.throws(() =>
+    parseDraft({
+      ...draft,
+      blocks: [
+        {
+          ...draft.blocks[0],
+          questions: [
+            draft.blocks[0].questions[0],
+            draft.blocks[0].questions[0],
+          ],
+        },
+      ],
+    }),
+  );
+  assert.equal(parseDraft(draft).durationMinutes, 5);
+});
+
+void test("manual submission requires an answer while expiry accepts a partial set", () => {
+  const { blocks } = parseDraft(draft);
+  assert.throws(() => assertSubmissionAnswers(blocks, [], "manual"));
+  assert.doesNotThrow(() => assertSubmissionAnswers(blocks, [], "expired"));
+  assert.throws(() =>
+    assertSubmissionAnswers(
+      blocks,
+      [
+        {
+          blockId,
+          questionId,
+          type: "rating",
+          value: 6,
+        },
+      ],
+      "expired",
+    ),
+  );
+});
+
+void test("submission rejects duplicate answers before checking for prior receipt", () => {
+  const answer = { blockId, questionId, type: "rating", value: 5 };
+  assert.throws(() =>
+    parseSubmission({
+      slug: blockId,
+      runId: blockId,
+      attemptId: questionId,
+      consent: true,
+      consentVersion: "integration-v1",
+      reason: "manual",
+      answers: [answer, answer],
+    }),
+  );
+});
+
+void test("aggregates answered versus skipped and resolves equal remainders in option order", () => {
+  const { blocks } = parseDraft(draft);
+  const result = aggregateQuestion(blockId, blocks[0].questions[0], [
+    [{ blockId, questionId, type: "rating", value: 1 }],
+    [{ blockId, questionId, type: "rating", value: 2 }],
+    [{ blockId, questionId, type: "rating", value: 3 }],
+    [{ blockId: "different-block", questionId, type: "rating", value: 3 }],
+  ]);
+  assert.equal(result.skipped, 1);
+  assert.deepEqual(
+    result.categories.map(({ percent }) => percent),
+    [34, 33, 33, 0, 0],
+  );
+});
+
+void test("word frequencies omit names, identifiers and words inside links and contacts", () => {
+  assert.deepEqual(
+    wordFrequencies([
+      [
+        {
+          blockId,
+          questionId,
+          type: "open",
+          value:
+            "Встреча встреча Иванов @встреча встреча@пример.рф https://встреча.рф 12345",
+        },
+      ],
+      [{ blockId, questionId, type: "open", value: "Встреча." }],
+    ]),
+    [{ word: "встреча", count: 3 }],
+  );
+});

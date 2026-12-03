@@ -1,0 +1,380 @@
+import { randomInt, randomUUID } from "node:crypto";
+import { Injectable } from "@nestjs/common";
+import { apiError } from "../../common/api-error";
+import { config } from "../../config/app.config";
+import { PrismaService } from "../../infrastructure/prisma/prisma.service";
+import {
+  aggregateQuestion,
+  assertSubmissionAnswers,
+  RESPONDENT_CODE_ALPHABET,
+  RESPONDENT_CODE_LENGTH,
+  RESPONDENT_CODE_PREFIX,
+  respondentCodePattern,
+  uuidPattern,
+  wordFrequencies,
+} from "./testing-domain";
+import type {
+  PublicTest,
+  SavedTest,
+  Submission,
+  TestAnswer,
+  TestDraft,
+  TestRun,
+} from "./testing-domain";
+
+type TestRow = { id: string; draft: TestDraft };
+type RunRow = {
+  id: string;
+  test_id: string;
+  snapshot: TestDraft;
+  started_at: Date;
+  deadline_at: Date;
+};
+type SubmissionRow = { respondent_code: string; answers: TestAnswer[] };
+type Database = Pick<PrismaService, "$queryRaw" | "$executeRaw">;
+type RegistrationRow = {
+  event_title: string;
+  fields: { key: string; label: string; type: "text" | "email" | "tel" }[];
+  values: Record<string, string>;
+};
+
+function missingTest(): never {
+  throw apiError(404, "TEST_NOT_FOUND");
+}
+
+function publicTest(
+  slug: string,
+  draft: TestDraft,
+  showQuestions: boolean,
+): PublicTest {
+  return {
+    slug,
+    title: draft.title,
+    durationMinutes: draft.durationMinutes,
+    blocks: showQuestions ? draft.blocks : [],
+  };
+}
+
+function presentRun(run: RunRow, showQuestions: boolean): TestRun {
+  const { id, test_id, started_at, deadline_at, snapshot } = run;
+  return {
+    id,
+    slug: test_id,
+    startedAtMs: started_at.getTime(),
+    deadlineMs: deadline_at.getTime(),
+    test: publicTest(test_id, snapshot, showQuestions),
+    showWordCloud: snapshot.showWordCloud,
+  };
+}
+
+async function latestRun(
+  db: Database,
+  slug: string,
+): Promise<(RunRow & { active: boolean }) | undefined> {
+  const [run] = await db.$queryRaw<(RunRow & { active: boolean })[]>`
+    SELECT id, test_id, snapshot, started_at, deadline_at, clock_timestamp() < deadline_at AS active
+    FROM test_runs WHERE test_id = ${slug}::uuid
+    ORDER BY started_at DESC, id DESC LIMIT 1
+  `;
+  return run;
+}
+
+async function respondentCode(
+  db: Database,
+  accountId: string,
+): Promise<string> {
+  for (;;) {
+    const [existing] = await db.$queryRaw<{ code: string }[]>`
+      SELECT code FROM respondent_identity WHERE account_id = ${accountId}::uuid
+    `;
+    if (existing) return existing.code;
+    const candidate =
+      RESPONDENT_CODE_PREFIX +
+      Array.from(
+        { length: RESPONDENT_CODE_LENGTH },
+        () =>
+          RESPONDENT_CODE_ALPHABET[randomInt(RESPONDENT_CODE_ALPHABET.length)],
+      ).join("");
+    const [created] = await db.$queryRaw<{ code: string }[]>`
+      INSERT INTO respondent_identity (account_id, code) VALUES (${accountId}::uuid, ${candidate})
+      ON CONFLICT DO NOTHING RETURNING code
+    `;
+    if (created) return created.code;
+  }
+}
+
+@Injectable()
+export class TestingService {
+  constructor(private readonly db: PrismaService) {}
+
+  async listTests(): Promise<SavedTest[]> {
+    const rows = await this.db.$queryRaw<TestRow[]>`
+      SELECT id, draft FROM test_definitions ORDER BY created_at, id
+    `;
+    return rows.map(({ id, draft }) => ({ id, ...draft }));
+  }
+
+  async getTest(id: string): Promise<SavedTest> {
+    if (!uuidPattern.test(id)) return missingTest();
+    const [row] = await this.db.$queryRaw<TestRow[]>`
+      SELECT id, draft FROM test_definitions WHERE id = ${id}::uuid
+    `;
+    return row ? { id: row.id, ...row.draft } : missingTest();
+  }
+
+  async createTest(draft: TestDraft): Promise<SavedTest> {
+    const id = randomUUID();
+    await this.db.$executeRaw`
+      INSERT INTO test_definitions (id, draft) VALUES (${id}::uuid, ${JSON.stringify(draft)}::jsonb)
+    `;
+    return { id, ...draft };
+  }
+
+  async updateTest(id: string, draft: TestDraft): Promise<SavedTest> {
+    if (!uuidPattern.test(id)) return missingTest();
+    const [row] = await this.db.$queryRaw<{ id: string }[]>`
+      UPDATE test_definitions SET draft = ${JSON.stringify(draft)}::jsonb
+      WHERE id = ${id}::uuid RETURNING id
+    `;
+    if (!row) return missingTest();
+    return { id: row.id, ...draft };
+  }
+
+  async getPublicTest(slug: string): Promise<PublicTest> {
+    if (!uuidPattern.test(slug)) return missingTest();
+    const run = await latestRun(this.db, slug);
+    if (run?.active) return publicTest(run.test_id, run.snapshot, false);
+    const { id, ...draft } = await this.getTest(slug);
+    return publicTest(id, draft, false);
+  }
+
+  async getRun(slug: string): Promise<TestRun> {
+    if (!uuidPattern.test(slug)) return missingTest();
+    const run = await latestRun(this.db, slug);
+    return run ? presentRun(run, false) : missingTest();
+  }
+
+  async startRun(slug: string): Promise<TestRun> {
+    if (!uuidPattern.test(slug)) return missingTest();
+    return this.db.$transaction(async (db) => {
+      // The row lock serializes starting a run with edits and other start requests.
+      const [row] = await db.$queryRaw<TestRow[]>`
+        SELECT id, draft FROM test_definitions WHERE id = ${slug}::uuid FOR UPDATE
+      `;
+      if (!row) return missingTest();
+      const previous = await latestRun(db, slug);
+      const [{ now }] = await db.$queryRaw<{ now: Date }[]>`
+        SELECT date_trunc('milliseconds', clock_timestamp()) AS now
+      `;
+      if (previous && now < previous.deadline_at)
+        return presentRun(previous, true);
+      const id = randomUUID();
+      const [run] = await db.$queryRaw<RunRow[]>`
+        INSERT INTO test_runs (id, test_id, snapshot, started_at, deadline_at)
+        VALUES (
+          ${id}::uuid, ${row.id}::uuid, ${JSON.stringify(row.draft)}::jsonb, ${now}::timestamptz,
+          ${now}::timestamptz + make_interval(mins => ${row.draft.durationMinutes}::integer)
+        )
+        RETURNING id, test_id, snapshot, started_at, deadline_at
+      `;
+      return presentRun(run, true);
+    });
+  }
+
+  async beginAttempt(runId: string, accountId: string, version: string) {
+    if (!config.consent.version || version !== config.consent.version) {
+      throw apiError(400, "CONSENT_VERSION_INVALID", {
+        consentVersion: "INVALID",
+      });
+    }
+    if (!uuidPattern.test(runId)) return missingTest();
+    return this.db.$transaction(async (db) => {
+      const [run] = await db.$queryRaw<RunRow[]>`
+        SELECT id, test_id, snapshot, started_at, deadline_at FROM test_runs WHERE id = ${runId}::uuid
+      `;
+      if (!run) return missingTest();
+      const [created] = await db.$queryRaw<{ id: string }[]>`
+        INSERT INTO test_attempts (id, run_id, account_id, consent_version)
+        SELECT ${randomUUID()}::uuid, id, ${accountId}::uuid, ${version}
+        FROM test_runs WHERE id = ${runId}::uuid AND clock_timestamp() < deadline_at
+        ON CONFLICT (run_id, account_id) DO NOTHING RETURNING id
+      `;
+      if (created) return { id: created.id, run: presentRun(run, true) };
+      const [previous] = await db.$queryRaw<
+        { id: string; consent_version: string }[]
+      >`
+        SELECT attempts.id, attempts.consent_version
+        FROM test_attempts attempts JOIN test_runs runs ON attempts.run_id = runs.id
+        WHERE runs.id = ${runId}::uuid AND attempts.account_id = ${accountId}::uuid
+          AND clock_timestamp() < runs.deadline_at
+      `;
+      if (!previous) throw apiError(409, "TEST_CLOSED");
+      if (previous.consent_version !== version)
+        throw apiError(400, "CONSENT_VERSION_INVALID");
+      return { id: previous.id, run: presentRun(run, true) };
+    });
+  }
+
+  async submit(accountId: string, submission: Submission) {
+    const { attemptId, runId, slug, reason, consentVersion, answers } =
+      submission;
+    await this.db.$transaction(async (db) => {
+      const [{ received_at }] = await db.$queryRaw<{ received_at: Date }[]>`
+        SELECT clock_timestamp() AS received_at
+      `;
+      const [attempt] = await db.$queryRaw<
+        {
+          account_id: string;
+          consent_version: string;
+          deadline_at: Date;
+          snapshot: TestDraft;
+        }[]
+      >`
+        SELECT attempts.account_id, attempts.consent_version, runs.deadline_at, runs.snapshot
+        FROM test_attempts attempts JOIN test_runs runs ON runs.id = attempts.run_id
+        WHERE attempts.id = ${attemptId}::uuid AND runs.id = ${runId}::uuid AND runs.test_id = ${slug}::uuid
+        FOR UPDATE OF attempts
+      `;
+      if (!attempt) return missingTest();
+      if (attempt.account_id !== accountId) throw apiError(403, "FORBIDDEN");
+      if (attempt.consent_version !== consentVersion)
+        throw apiError(400, "CONSENT_VERSION_INVALID");
+
+      const [submitted] = await db.$queryRaw<{ exists: boolean }[]>`
+        SELECT EXISTS(SELECT FROM test_submissions WHERE attempt_id = ${attemptId}::uuid)
+      `;
+      if (submitted.exists) return;
+      const expired = received_at >= attempt.deadline_at;
+      if (expired !== (reason === "expired")) {
+        throw apiError(409, "TEST_TIME_CONFLICT");
+      }
+
+      assertSubmissionAnswers(attempt.snapshot.blocks, answers, reason);
+      const code = await respondentCode(db, accountId);
+      await db.$executeRaw`
+        INSERT INTO test_submissions (attempt_id, respondent_code, reason, answers)
+        VALUES (${attemptId}::uuid, ${code}, ${reason}, ${JSON.stringify(answers)}::jsonb)
+      `;
+    });
+  }
+
+  async results(slug: string) {
+    const saved = await this.getTest(slug);
+    const run = await latestRun(this.db, saved.id);
+    const header = {
+      id: saved.id,
+      title: run?.snapshot.title ?? saved.title,
+      demo: false,
+    };
+    if (!run) return { ...header, status: "not_started" as const };
+    const deadlineMs = run.deadline_at.getTime();
+    if (run.active)
+      return { ...header, status: "running" as const, deadlineMs };
+    const submissions = await this.db.$queryRaw<SubmissionRow[]>`
+      SELECT submissions.respondent_code, submissions.answers
+      FROM test_submissions submissions JOIN test_attempts attempts ON attempts.id = submissions.attempt_id
+      WHERE attempts.run_id = ${run.id}::uuid
+      ORDER BY submissions.submitted_at, submissions.attempt_id
+    `;
+    const answers = submissions.map((submission) => submission.answers);
+    const { showWordCloud } = run.snapshot;
+    return {
+      ...header,
+      status: "finished" as const,
+      submitted: submissions.length,
+      showWordCloud,
+      blocks: run.snapshot.blocks.map(({ id, questions }) => ({
+        id,
+        questions: questions.map((question) =>
+          aggregateQuestion(id, question, answers),
+        ),
+      })),
+      words: showWordCloud ? wordFrequencies(answers) : [],
+      codes: submissions.map((submission) => submission.respondent_code),
+    };
+  }
+
+  async recentRespondents() {
+    return this.db.$queryRaw<
+      { runId: string | null; testTitle: string; code: string }[]
+    >`
+      WITH latest AS (
+        SELECT DISTINCT ON (test_id) id, snapshot FROM test_runs ORDER BY test_id, started_at DESC, id DESC
+      ), activity AS (
+        SELECT latest.id AS "runId", latest.snapshot->>'title' AS "testTitle",
+          submissions.respondent_code AS code, submissions.submitted_at AS occurred_at
+        FROM latest JOIN test_attempts attempts ON attempts.run_id = latest.id
+        JOIN test_submissions submissions ON submissions.attempt_id = attempts.id
+        UNION ALL
+        SELECT NULL, events.title, registrations.respondent_code, registrations.created_at
+        FROM event_registrations registrations JOIN events ON events.id = registrations.event_id
+      )
+      SELECT "runId", "testTitle", code FROM activity ORDER BY occurred_at DESC, code
+    `;
+  }
+
+  async findRespondent(code: string) {
+    if (!respondentCodePattern.test(code))
+      throw apiError(404, "RESPONDENT_NOT_FOUND");
+    const [registrationRows, testRows] = await Promise.all([
+      this.db.$queryRaw<RegistrationRow[]>`
+        SELECT events.title AS event_title, registrations.form_fields AS fields, registrations."values"
+        FROM event_registrations registrations JOIN events ON events.id = registrations.event_id
+        WHERE registrations.respondent_code = ${code} ORDER BY registrations.created_at DESC, registrations.id
+      `,
+      this.db.$queryRaw<
+        { test_id: string; snapshot: TestDraft; answers: TestAnswer[] }[]
+      >`
+        SELECT runs.test_id, runs.snapshot, submissions.answers
+        FROM test_submissions submissions JOIN test_attempts attempts ON attempts.id = submissions.attempt_id
+        JOIN test_runs runs ON runs.id = attempts.run_id
+        WHERE submissions.respondent_code = ${code} ORDER BY submissions.submitted_at DESC, submissions.attempt_id
+      `,
+    ]);
+    if (!registrationRows.length && !testRows.length)
+      throw apiError(404, "RESPONDENT_NOT_FOUND");
+    return {
+      code,
+      registrations: registrationRows.map(
+        ({ event_title, fields, values }) => ({
+          eventTitle: event_title,
+          fields: fields
+            .filter(({ key }) => Object.hasOwn(values, key))
+            .map(({ key, label, type }) => ({
+              label,
+              value: values[key],
+              ...(type === "text"
+                ? {}
+                : { visibility: type === "tel" ? "phone" : "email" }),
+            })),
+        }),
+      ),
+      tests: testRows.map(({ test_id, snapshot, answers }) => ({
+        test: publicTest(test_id, snapshot, true),
+        answers,
+      })),
+    };
+  }
+
+  async dashboard(accountId: string) {
+    type Entry = { title: string; slug: string };
+    const [events, tests] = await Promise.all([
+      this.db.$queryRaw<Entry[]>`
+        SELECT events.title, events.slug FROM events
+        WHERE EXISTS (
+          SELECT FROM event_registrations WHERE event_id = events.id AND account_id = ${accountId}::uuid
+        ) ORDER BY events.title, events.slug
+      `,
+      this.db.$queryRaw<Entry[]>`
+        SELECT latest.snapshot->>'title' AS title, latest.test_id::text AS slug FROM (
+          SELECT DISTINCT ON (runs.test_id) runs.snapshot, runs.test_id
+          FROM test_attempts attempts JOIN test_runs runs ON runs.id = attempts.run_id
+          JOIN test_submissions submissions ON submissions.attempt_id = attempts.id
+          WHERE attempts.account_id = ${accountId}::uuid
+          ORDER BY runs.test_id, runs.started_at DESC, runs.id DESC
+        ) latest ORDER BY title, slug
+      `,
+    ]);
+    return { events, tests };
+  }
+}
