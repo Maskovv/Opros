@@ -1,12 +1,13 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { adminEventsApi } from "../../api/admin-events";
 import { ApiError } from "../../api/client";
 import { adminText as text } from "../../content/admin-events";
 import { saveAdminEventFormSchema } from "../../schemas/admin-events";
 import type { AdminEventForm } from "../../types/admin-events";
+import { AdminIcon } from "./admin-icon";
 import { BackLink } from "./back-link";
 import { moveField, nextField } from "./form-fields";
 
@@ -26,13 +27,15 @@ export function EventFormEditor({ id }: { id: string }) {
         <p role="alert">{[event.error, form.error].some((error) => error instanceof ApiError && error.code === "EVENT_NOT_FOUND") ? text.notFound : text.failure}</p>
         <button className="btn-secondary" type="button" onClick={() => { void event.refetch(); void form.refetch(); }}>{text.retry}</button>
       </>}
-      {event.data && form.data && <FormDraft id={id} initial={form.data} />}
+      {event.data && form.data && <FormDraft id={id} eventTitle={event.data.title} initial={form.data} />}
     </section>
   );
 }
 
-function FormDraft({ id, initial }: { id: string; initial: AdminEventForm }) {
+function FormDraft({ id, eventTitle, initial }: { id: string; eventTitle: string; initial: AdminEventForm }) {
   const client = useQueryClient();
+  const formId = useId();
+  const deletePromptId = `${formId}-delete`;
   const [draft, setDraft] = useState(initial);
   const [removing, setRemoving] = useState<string | null>(null);
   const [dragged, setDragged] = useState<string | null>(null);
@@ -114,61 +117,71 @@ function FormDraft({ id, initial }: { id: string; initial: AdminEventForm }) {
   }
 
   return (
-    <form className="admin-editor" method="post" noValidate onSubmit={(event) => void save(event)}>
+    <form className="admin-editor admin-event-form" method="post" noValidate onSubmit={(event) => void save(event)}>
       <fieldset disabled={pending} className="admin-fieldset">
         {!draft.fields.length && <p>{text.noFields}</p>}
-        {draft.fields.map((field, index) => (
-          <div className="admin-field-row" key={field.key}
-            onDragOver={(event) => { if (dragged) event.preventDefault(); }}
-            onDrop={(event) => {
-              if (!dragged || pending) return;
-              event.preventDefault();
-              updateFields((fields) => moveField(fields, fields.findIndex(({ key }) => key === dragged), index));
-              setDragged(null);
-            }}>
-            <label>{text.fieldLabel}<input required value={field.label} aria-invalid={feedback === "invalid" && !field.label.trim()}
-              onChange={(event) => updateField(field.key, { label: event.target.value })} /></label>
-            <label>{text.fieldType}<select value={field.type}
-              onChange={(event) => updateField(field.key, { type: event.target.value as Field["type"] })}>
-              {Object.entries(text.fieldTypes).map(([type, label]) => <option key={type} value={type}>{label}</option>)}
-            </select></label>
-            <label className="admin-check"><input type="checkbox" checked={field.required}
-              onChange={(event) => updateField(field.key, { required: event.target.checked })} />{text.required}</label>
-            <div className="admin-actions">
-              <span className="admin-drag" draggable={!pending} onDragStart={(event) => {
-                event.dataTransfer.effectAllowed = "move";
-                event.dataTransfer.setData("text/plain", field.key);
-                setDragged(field.key);
-              }} onDragEnd={() => setDragged(null)}>{text.drag}</span>
-              <button type="button" className="btn-secondary" disabled={index === 0}
-                onClick={() => updateFields((fields) => moveField(fields, index, index - 1))}>{text.up}</button>
-              <button type="button" className="btn-secondary" disabled={index === draft.fields.length - 1}
-                onClick={() => updateFields((fields) => moveField(fields, index, index + 1))}>{text.down}</button>
-              <button type="button" className="btn-secondary" onClick={() => setRemoving(field.key)}>{text.remove}</button>
-            </div>
-            {removing === field.key && <div className="admin-confirm">
-              <p>{text.deleteField(field.label || text.unnamed)}</p>
+        {draft.fields.map((field, index) => {
+          const invalidLabel = feedback === "invalid" && !field.label.trim();
+          const fieldErrorId = `${formId}-field-${field.key}-error`;
+          return (
+            <div className="admin-field-row admin-event-field-card" key={field.key}
+              onDragOver={(event) => { if (dragged) event.preventDefault(); }}
+              onDrop={(event) => {
+                if (!dragged || pending) return;
+                event.preventDefault();
+                updateFields((fields) => moveField(fields, fields.findIndex(({ key }) => key === dragged), index));
+                setDragged(null);
+              }}>
+              <label>{text.fieldLabel}<input required value={field.label} aria-invalid={invalidLabel}
+                aria-describedby={invalidLabel ? fieldErrorId : undefined}
+                onChange={(event) => updateField(field.key, { label: event.target.value })} /></label>
+              {invalidLabel && <p id={fieldErrorId} className="error">{text.fieldLabelRequired}</p>}
+              <label>{text.fieldType}<select value={field.type}
+                onChange={(event) => updateField(field.key, { type: event.target.value as Field["type"] })}>
+                {Object.entries(text.fieldTypes).map(([type, label]) => <option key={type} value={type}>{label}</option>)}
+              </select></label>
+              <label className="admin-check"><input type="checkbox" checked={field.required}
+                onChange={(event) => updateField(field.key, { required: event.target.checked })} />{text.required}</label>
               <div className="admin-actions">
-                <button type="button" className="btn-secondary" onClick={() => {
-                  updateFields((fields) => fields.filter(({ key }) => key !== field.key));
-                  setRemoving(null);
-                }}>{text.remove}</button>
-                <button type="button" className="btn-secondary" onClick={() => setRemoving(null)}>{text.cancel}</button>
+                <span className="admin-drag" draggable={!pending} onDragStart={(event) => {
+                  event.dataTransfer.effectAllowed = "move";
+                  event.dataTransfer.setData("text/plain", field.key);
+                  setDragged(field.key);
+                }} onDragEnd={() => setDragged(null)}><AdminIcon name="grip" />{text.drag}</span>
+                <button type="button" className="btn-secondary" disabled={index === 0}
+                  onClick={() => updateFields((fields) => moveField(fields, index, index - 1))}>{text.up}</button>
+                <button type="button" className="btn-secondary" disabled={index === draft.fields.length - 1}
+                  onClick={() => updateFields((fields) => moveField(fields, index, index + 1))}>{text.down}</button>
+                <button type="button" className="btn-secondary btn-danger" onClick={() => setRemoving(field.key)}>{text.remove}</button>
               </div>
-            </div>}
-          </div>
-        ))}
-        <div className="admin-actions">
+              {removing === field.key && <div className="admin-confirm">
+                <p>{text.deleteField(field.label || text.unnamed)}</p>
+                <div className="admin-actions">
+                  <button type="button" className="btn-secondary btn-danger" onClick={() => {
+                    updateFields((fields) => fields.filter(({ key }) => key !== field.key));
+                    setRemoving(null);
+                  }}>{text.remove}</button>
+                  <button type="button" className="btn-secondary" onClick={() => setRemoving(null)}>{text.cancel}</button>
+                </div>
+              </div>}
+            </div>
+          );
+        })}
+        <div className="admin-actions admin-event-form-save">
           <button className="btn-primary" disabled={feedback === "conflict"}>{pending ? text.saving : text.save}</button>
           <button className="btn-secondary" type="button" onClick={() => updateFields((fields) => [...fields, nextField()])}>{text.addField}</button>
-          {hasSavedForm && <button className="btn-secondary" type="button" disabled={feedback === "conflict" || confirmDelete} onClick={() => setConfirmDelete(true)}>{text.deleteForm}</button>}
         </div>
-        {confirmDelete && <div className="admin-confirm" role="group" aria-labelledby="delete-registration-form">
-          <p id="delete-registration-form">{text.deleteFormPrompt}</p>
-          <div className="admin-actions">
-            <button type="button" className="btn-secondary" onClick={() => void deleteForm()}>{text.deleteForm}</button>
-            <button type="button" className="btn-secondary" onClick={() => setConfirmDelete(false)}>{text.cancel}</button>
-          </div>
+        {hasSavedForm && <div className="admin-event-form-danger">
+          {confirmDelete
+            ? <div className="admin-confirm" role="group" aria-labelledby={deletePromptId}>
+              <p id={deletePromptId}>{text.deleteFormPrompt(eventTitle)}</p>
+              <div className="admin-actions">
+                <button type="button" className="btn-secondary btn-danger" onClick={() => void deleteForm()}>{text.deleteForm}</button>
+                <button type="button" className="btn-secondary" onClick={() => setConfirmDelete(false)}>{text.cancel}</button>
+              </div>
+            </div>
+            : <button className="btn-secondary btn-danger" type="button" disabled={feedback === "conflict"}
+              onClick={() => setConfirmDelete(true)}>{text.deleteForm}</button>}
         </div>}
       </fieldset>
       {feedback === "saved" && <p role="status">{text.saved}</p>}

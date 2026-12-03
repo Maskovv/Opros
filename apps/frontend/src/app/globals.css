@@ -267,6 +267,23 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px
 }
 .admin-field-row button { justify-self: start; }
 .admin-drag { padding: 8px; cursor: grab; color: var(--muted); }
+.admin-event-field-card {
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
+}
+.admin-event-field-card .admin-drag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 4px;
+  color: var(--admin-muted);
+}
+.admin-event-form-danger {
+  padding-block-start: 16px;
+  border-block-start: 1px solid var(--rule);
+}
+.admin-event-form-danger .admin-confirm { border-color: var(--admin-danger); }
 .admin-filters { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr)); align-items: end; }
 .admin-filters :is(input, select) { height: var(--admin-control-height); }
 .table-scroll { overflow-x: auto; }
