@@ -11,6 +11,33 @@
   --error: #973930;
   --radius-control: 6px;
   --radius-card: 10px;
+  --site-content-max: 1120px;
+  --site-content-gutter: 16px;
+  --admin-page: var(--page);
+  --admin-surface: var(--surface);
+  --admin-raised: light-dark(#e9e4dc, #35312c);
+  --admin-text: var(--ink);
+  --admin-muted: light-dark(var(--muted), #c6bdb0);
+  --admin-link: light-dark(var(--accent), #82b8ad);
+  --admin-action: light-dark(var(--accent), #29645f);
+  --admin-action-hover: light-dark(#1b605d, #32716b);
+  --admin-action-pressed: light-dark(#174f4d, #23514d);
+  --admin-on-action: light-dark(var(--on-accent), #f7f5f2);
+  --admin-action-border: light-dark(var(--accent), #789e96);
+  --admin-secondary-hover: light-dark(var(--page), #35312c);
+  --admin-secondary-pressed: light-dark(#e9e4dc, #374a44);
+  --admin-border: light-dark(var(--border), #a09587);
+  --admin-secondary-border: light-dark(#8b8174, var(--admin-border));
+  --admin-focus: light-dark(var(--accent), #a5cfc6);
+  --admin-selected: light-dark(#e3efec, #374a44);
+  --admin-disabled-bg: var(--admin-raised);
+  --admin-disabled-text: light-dark(#655e55, #b6ada0);
+  --admin-disabled-border: light-dark(var(--border), #8b8174);
+  --admin-danger: var(--error);
+  --admin-status-open-bg: var(--admin-selected);
+  --admin-status-open-text: light-dark(var(--accent), #c2dfd7);
+  --admin-status-closed-bg: var(--admin-raised);
+  --admin-status-closed-text: light-dark(var(--admin-disabled-text), var(--admin-muted));
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
