@@ -74,6 +74,16 @@ test("демо показывает шесть диаграмм, таблицы 
       await expect(rare).toBeVisible();
       expect(await frequent.evaluate((word) => parseFloat(getComputedStyle(word).fontSize)))
         .toBeGreaterThan(await rare.evaluate((word) => parseFloat(getComputedStyle(word).fontSize)));
+      await expect.poll(() => cloud.evaluate((list) => {
+        const cloudBox = list.getBoundingClientRect();
+        const cx = cloudBox.x + cloudBox.width / 2;
+        const cy = cloudBox.y + cloudBox.height / 2;
+        const boxes = Array.from(list.children, (word) => word.getBoundingClientRect());
+        const radii = boxes.map((word) => Math.hypot(word.x + word.width / 2 - cx, word.y + word.height / 2 - cy));
+        return radii[0] < 1 && radii.every((radius, index) => !index || radius + 1 >= radii[index - 1])
+          && boxes.every((box, index) => boxes.slice(0, index).every((other) =>
+            box.right <= other.left || box.left >= other.right || box.bottom <= other.top || box.top >= other.bottom));
+      })).toBe(true);
       expect(await dialog.evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(width);
     }
   }

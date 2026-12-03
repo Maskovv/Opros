@@ -113,31 +113,37 @@
   container-type: inline-size;
 }
 .result-word-cloud {
+  --cloud-min-size: clamp(14px, 2cqi, 20px);
+  --cloud-max-size: clamp(32px, calc(7cqi / var(--cloud-density)), 84px);
+  position: relative;
   display: flex;
   align-items: center;
   align-content: center;
   justify-content: center;
   flex-wrap: wrap;
   gap: 8px clamp(8px, 2cqi, 24px);
-  min-block-size: clamp(128px, 32cqi, 320px);
+  min-block-size: 128px;
   max-inline-size: 64rem;
   margin: 0 auto;
-  padding: 16px 0;
+  padding: 0;
   list-style: none;
   text-align: center;
 }
 .result-word-cloud li {
   position: relative;
-  min-inline-size: 0;
+  flex: none;
+  inline-size: max-content;
   max-inline-size: 100%;
   overflow-wrap: anywhere;
-  font-size: calc(clamp(1rem, 3.2cqi, 2rem) * var(--word-scale));
+  font-size: calc(var(--cloud-min-size) + var(--word-weight) * (var(--cloud-max-size) - var(--cloud-min-size)));
   font-weight: 750;
   line-height: 1;
   color: var(--word-color);
 }
-@container (min-width: 640px) {
-  .result-word-vertical > span:first-child { writing-mode: vertical-rl; }
+.result-word-cloud[data-positioned="true"] { display: block; }
+.result-word-cloud[data-positioned="true"] li {
+  position: absolute;
+  transform: translate(-50%, -50%);
 }
 
 .results-presentation { min-height: 100%; }
