@@ -1,0 +1,103 @@
+"use client";
+
+import { useQueryClient } from "@tanstack/react-query";
+import { useState, type FormEvent } from "react";
+import { ApiError } from "../../api/client";
+import { questionsApi } from "../../api/questions";
+import { adminText as common } from "../../content/admin-events";
+import { questionText as text } from "../../content/questions";
+import { BackLink } from "./back-link";
+import { confirmationPayload, importRows, type ImportRow } from "./import-draft";
+import { questionListKey } from "./question-bank";
+import { newQuestionDraft, QuestionEditor } from "./question-editor";
+
+export function ImportPreview() {
+  const client = useQueryClient();
+  const [file, setFile] = useState<File | null>(null);
+  const [rows, setRows] = useState<ImportRow[] | null>(null);
+  const [pending, setPending] = useState<"preview" | "confirm" | null>(null);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState<number | null>(null);
+  const [inputVersion, setInputVersion] = useState(0);
+  const payload = rows ? confirmationPayload(rows) : null;
+
+  async function load(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!file || pending) return;
+    setPending("preview");
+    setError("");
+    setSaved(null);
+    try {
+      setRows(importRows(await questionsApi.preview(file)));
+      setFile(null);
+      setInputVersion((version) => version + 1);
+    } catch (failure) {
+      const code = failure instanceof ApiError ? failure.code : "";
+      setError(Object.hasOwn(text.fileErrors, code) ? text.fileErrors[code as keyof typeof text.fileErrors] : common.failure);
+    } finally {
+      setPending(null);
+    }
+  }
+
+  function update(row: ImportRow) {
+    setRows((current) => current?.map((item) => item.key === row.key ? row : item) ?? null);
+    setError("");
+  }
+
+  async function confirm() {
+    if (!payload || pending) return;
+    setPending("confirm");
+    setError("");
+    try {
+      const result = await questionsApi.confirm(payload);
+      setSaved(result.items.length);
+      setRows(null);
+      await client.invalidateQueries({ queryKey: questionListKey });
+    } catch {
+      setError(text.confirmError);
+    } finally {
+      setPending(null);
+    }
+  }
+
+  return (
+    <section className="admin-surface">
+      <BackLink href="/admin/questions">{text.toBank}</BackLink>
+      <h1>{text.import}</h1>
+      {saved !== null && <p role="status">{text.saved(saved)}</p>}
+      {rows === null ? (
+        <form className="admin-editor" method="post" onSubmit={(event) => void load(event)}>
+          <label>{text.sourceFile}<input key={inputVersion} type="file" accept=".docx,.pdf" disabled={Boolean(pending)}
+            aria-describedby="import-file-hint" onChange={(event) => { setFile(event.target.files?.[0] ?? null); setError(""); }} />
+            <span className="support" id="import-file-hint">{text.fileHint}</span></label>
+          <button className="btn-primary" disabled={!file || Boolean(pending)}>{pending === "preview" ? text.reading : text.preview}</button>
+        </form>
+      ) : (
+        <div className="admin-editor">
+          <h2>{text.previewTitle}</h2>
+          {!rows.length && <p>{text.noItems}</p>}
+          <fieldset disabled={Boolean(pending)} className="admin-fieldset">
+            {rows.map((row) => <div className="admin-field-row import-row" key={row.key}>
+              {row.review && <div className="source-fragment">
+                <p><strong>{text.needsReview}</strong> {row.review.reason === "AMBIGUOUS" ? text.ambiguous : text.unsupported}</p>
+                <p>{row.review.source}</p>
+              </div>}
+              {row.question ? <QuestionEditor draft={row.question} onChange={(question) => update({ ...row, question })} />
+                : <button type="button" className="btn-secondary" onClick={() => update({ ...row, question: newQuestionDraft() })}>{text.convert}</button>}
+              <button type="button" className="btn-secondary" onClick={() => {
+                setRows((current) => current?.filter(({ key }) => key !== row.key) ?? null);
+                setError("");
+              }}>{text.exclude}</button>
+            </div>)}
+            {rows.length > 0 && !payload && <p className="support">{text.resolveAll}</p>}
+            <div className="admin-actions">
+              <button type="button" className="btn-primary" disabled={!payload} onClick={() => void confirm()}>{pending === "confirm" ? common.saving : text.confirm}</button>
+              <button type="button" className="btn-secondary" onClick={() => { setRows(null); setError(""); }}>{text.cancelImport}</button>
+            </div>
+          </fieldset>
+        </div>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
+    </section>
+  );
+}

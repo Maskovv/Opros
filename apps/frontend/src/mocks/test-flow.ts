@@ -1,0 +1,171 @@
+import { parseBody } from "../api/admin-request";
+import { ApiError } from "../api/client";
+import { MOCK_CONSENT_VERSION } from "../config/auth";
+import { MIN_TEST_DURATION_MINUTES } from "../config/limits";
+import { DEMO_TEST_SLUG } from "../config/test-flow";
+import { DEMO_RESULTS_ID } from "../config/results";
+import { testFlowText } from "../content/test-flow";
+import { createRespondentCode, isRespondentCode } from "../lib/respondent-code";
+import { aggregateQuestion } from "../lib/result-distribution";
+import { testResultsSchema } from "../schemas/results";
+import { isValidTestAnswer, testSubmissionSchema, validateBlockAnswers } from "../schemas/test-flow";
+import type { TestBuilderApi } from "../types/test-builder";
+import type { SessionResponse } from "../types/auth";
+import type { PublicTest, RespondentResult, TestFlowApi, TestRun } from "../types/test-flow";
+import { demoResults } from "./demo-results";
+
+const demoTest: PublicTest = {
+  slug: DEMO_TEST_SLUG, title: testFlowText.demoTitle, durationMinutes: MIN_TEST_DURATION_MINUTES,
+  blocks: [
+    { id: "demo-first", questions: [
+      { id: "79111cc3-8fb1-4371-b2ec-494680364e67", type: "open", text: "Что вам запомнилось на встрече?" },
+      { id: "79111cc3-8fb1-4371-b2ec-494680364e68", type: "rating", text: "Как вы оцените встречу?", scale: 5 },
+    ] },
+    { id: "demo-second", questions: [
+      { id: "79111cc3-8fb1-4371-b2ec-494680364e69", type: "yes_no", text: "Вы бы пришли на следующую встречу?",
+        allowExplanation: true, allowOther: true },
+    ] },
+  ],
+};
+
+function createId() {
+  return Array.from(crypto.getRandomValues(new Uint32Array(4)), (value) => value.toString(16).padStart(8, "0")).join("");
+}
+
+export function createMockTestFlow(
+  builder: TestBuilderApi | null,
+  getSession: () => Promise<SessionResponse | null>,
+  generateCode = createRespondentCode,
+): TestFlowApi {
+  const attempts = new Map<string, { run: TestRun; accountId: string; version: string; submitted: boolean }>();
+  const responses = new Map<string, RespondentResult & { runId: string }>();
+  const latestRuns = new Map<string, TestRun>();
+  let lastReceipt = false;
+
+  async function requireSession() {
+    const session = await getSession();
+    if (!session) throw new ApiError("UNAUTHORIZED", 401);
+    return session.user;
+  }
+
+  async function requireAdmin() {
+    const user = await requireSession();
+    if (user.role !== "admin") throw new ApiError("FORBIDDEN", 403);
+  }
+
+  async function readTest(slug: string) {
+    if (slug === DEMO_TEST_SLUG) return { test: structuredClone(demoTest), showWordCloud: false };
+    if (!builder) return null;
+    try {
+      const saved = await builder.get(slug);
+      return {
+        test: { slug: saved.id, title: saved.title, durationMinutes: saved.durationMinutes, blocks: saved.blocks },
+        showWordCloud: saved.showWordCloud,
+      };
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return null;
+      throw error;
+    }
+  }
+
+  return {
+    async getTest(slug) {
+      const run = latestRuns.get(slug);
+      return run && Date.now() < run.deadlineMs ? structuredClone(run.test) : (await readTest(slug))?.test ?? null;
+    },
+    async getRun(slug) {
+      await requireSession();
+      return structuredClone(latestRuns.get(slug) ?? null);
+    },
+    async getResults(id) {
+      await requireAdmin();
+      if (id === DEMO_RESULTS_ID) return testResultsSchema.parse(demoResults);
+      const saved = await readTest(id);
+      if (!saved) return null;
+      const run = latestRuns.get(id);
+      const header = { id, title: run?.test.title ?? saved.test.title, demo: false };
+      if (!run) return testResultsSchema.parse({ ...header, status: "not_started" });
+      if (Date.now() < run.deadlineMs) {
+        return testResultsSchema.parse({ ...header, status: "running", deadlineMs: run.deadlineMs });
+      }
+      const submitted = Array.from(responses.values()).filter(({ runId }) => runId === run.id);
+      const answers = submitted.map((response) => response.answers);
+      return testResultsSchema.parse({
+        ...header,
+        status: "finished",
+        submitted: submitted.length,
+        blocks: run.test.blocks.map(({ id, questions }) => ({
+          id, questions: questions.map((question) => aggregateQuestion(id, question, answers)),
+        })),
+        showWordCloud: run.showWordCloud,
+        words: [],
+        codes: submitted.map(({ code }) => code),
+      });
+    },
+    async startRun(slug) {
+      await requireAdmin();
+      const snapshot = await readTest(slug);
+      if (!snapshot) throw new ApiError("TEST_NOT_FOUND", 404);
+      const now = Date.now();
+      const previous = latestRuns.get(slug);
+      if (previous && now < previous.deadlineMs) return structuredClone(previous);
+      const run = { id: createId(), slug, startedAtMs: now,
+        deadlineMs: now + snapshot.test.durationMinutes * 60_000, ...snapshot };
+      latestRuns.set(slug, run);
+      return structuredClone(run);
+    },
+    async beginAttempt(runId, consent, consentVersion) {
+      const user = await requireSession();
+      if (consent !== true) throw new ApiError("VALIDATION_ERROR", 400);
+      if (consentVersion !== MOCK_CONSENT_VERSION) throw new ApiError("CONSENT_VERSION_INVALID", 400);
+      const run = Array.from(latestRuns.values()).find(({ id }) => id === runId);
+      if (!run) throw new ApiError("TEST_NOT_FOUND", 404);
+      if (Date.now() >= run.deadlineMs) throw new ApiError("TEST_CLOSED", 409);
+      const id = createId();
+      attempts.set(id, { run, accountId: user.id, version: consentVersion, submitted: false });
+      return { id, run: structuredClone(run) };
+    },
+    async submit(input) {
+      const receivedAt = Date.now();
+      const user = await requireSession();
+      const payload = parseBody(testSubmissionSchema, input);
+      const attempt = attempts.get(payload.attemptId);
+      if (!attempt || attempt.run.id !== payload.runId || attempt.run.slug !== payload.slug) {
+        throw new ApiError("TEST_NOT_FOUND", 404);
+      }
+      if (attempt.accountId !== user.id) throw new ApiError("FORBIDDEN", 403);
+      if (payload.consentVersion !== attempt.version) throw new ApiError("CONSENT_VERSION_INVALID", 400);
+      if (attempt.submitted) return;
+      const isExpired = receivedAt >= attempt.run.deadlineMs;
+      if (isExpired !== (payload.reason === "expired")) throw new ApiError("TEST_TIME_CONFLICT", 409);
+      const { test } = attempt.run;
+      if (payload.answers.some((answer) => {
+        const question = test.blocks.find(({ id }) => id === answer.blockId)
+          ?.questions.find(({ id }) => id === answer.questionId);
+        return !question || !isValidTestAnswer(question, answer);
+      })) throw new ApiError("VALIDATION_ERROR", 400);
+      if (payload.reason === "manual" && test.blocks.some(({ id }) => validateBlockAnswers(test, id, payload.answers).length)) {
+        throw new ApiError("VALIDATION_ERROR", 400);
+      }
+
+      let code = generateCode();
+      while (responses.has(code)) code = generateCode();
+      responses.set(code, { code, test, runId: attempt.run.id, answers: payload.answers });
+      attempt.submitted = true;
+      lastReceipt = true;
+    },
+    hasReceipt: () => lastReceipt,
+    clearReceipt() { lastReceipt = false; },
+    async findRespondent(code) {
+      await requireAdmin();
+      const result = isRespondentCode(code) && responses.get(code);
+      return result ? structuredClone(result) : null;
+    },
+    async listRecentRespondentCodes() {
+      await requireAdmin();
+      return Array.from(responses.values()).reverse()
+        .filter(({ test, runId }) => latestRuns.get(test.slug)?.id === runId)
+        .map(({ runId, test, code }) => ({ runId, testTitle: test.title, code }));
+    },
+  };
+}
