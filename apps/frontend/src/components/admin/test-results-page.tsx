@@ -22,7 +22,7 @@ export function TestResultsPage({ id }: { id: string }) {
 }
 
 function ResultsShell({ title = text.results, children }: { title?: string; children: React.ReactNode }) {
-  return <section className="admin-surface">
+  return <section className="admin-surface admin-results">
     <header className="admin-heading"><h1>{title}</h1><BackLink href={ADMIN_TESTS_PATH}>{text.back}</BackLink></header>
     {children}
   </section>;
@@ -80,10 +80,10 @@ function ResultsContent({ data, refreshing, refresh }: { data: FinishedResults; 
     {data.demo && <p className="support">{text.demoNotice}</p>}
     <div className="results-summary">
       <p>{text.submissions(data.submitted)}</p>
-      <div className="admin-actions">
-        {!data.demo && <button type="button" className="btn-secondary" onClick={refresh} disabled={refreshing}>{text.refresh}</button>}
+      <div className="admin-actions results-actions">
         <ResultsPresentation title={data.title} words={data.showWordCloud ? data.words : undefined}
           slides={slides.map(({ id, label, question, kind }) => ({ id, label, question, kind }))} />
+        {!data.demo && <button type="button" className="btn-secondary" onClick={refresh} disabled={refreshing}>{text.refresh}</button>}
       </div>
     </div>
     {data.submitted === 0 ? <p>{text.empty}</p> : slides.map(({ id, label, question, kind, questions }, index) =>
@@ -112,11 +112,13 @@ function ResultsContent({ data, refreshing, refresh }: { data: FinishedResults; 
       </section>)}
     {codes.length > 0 && <section className="result-block" aria-label={text.respondents}>
       <h2>{text.respondents}</h2>
-      <Link href={RESPONDENT_SEARCH_PATH}>{text.find}</Link>
-      <table className="results-table">
-        <thead><tr><th scope="col">{text.code}</th></tr></thead>
-        <tbody>{codes.map((code) => <tr key={code}><td>{code}</td></tr>)}</tbody>
-      </table>
+      <div className="admin-actions"><Link href={RESPONDENT_SEARCH_PATH} className="btn-secondary btn-quiet">{text.find}</Link></div>
+      <div className="results-table-scroll">
+        <table className="results-table">
+          <thead><tr><th scope="col">{text.code}</th></tr></thead>
+          <tbody>{codes.map((code) => <tr key={code}><td>{code}</td></tr>)}</tbody>
+        </table>
+      </div>
     </section>}
   </>;
 }

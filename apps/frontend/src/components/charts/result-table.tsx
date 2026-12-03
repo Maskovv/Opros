@@ -9,10 +9,10 @@ export function resultCategoryLabel(question: QuestionResult, key: string) {
 }
 
 export function ResultTable({ question }: { question: QuestionResult }) {
-  return <table className="results-table">
+  return <div className="results-table-scroll"><table className="results-table">
     <caption className="sr-only">{question.text}</caption>
     <thead><tr><th scope="col">{text.category}</th><th scope="col">{text.count}</th><th scope="col">{text.percent}</th></tr></thead>
     <tbody>{question.categories.map(({ key, count, percent }) =>
       <tr key={key}><th scope="row">{resultCategoryLabel(question, key)}</th><td>{count}</td><td>{percent}%</td></tr>)}</tbody>
-  </table>;
+  </table></div>;
 }
