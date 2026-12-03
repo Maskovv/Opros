@@ -252,9 +252,10 @@ export class TestingService {
       `;
       if (created) return { id: created.id, run: presentRun(run, true) };
       const [previous] = await db.$queryRaw<
-        { id: string; consent_version: string }[]
+        { id: string; consent_version: string; submitted: boolean }[]
       >`
-        SELECT attempts.id, attempts.consent_version
+        SELECT attempts.id, attempts.consent_version,
+          EXISTS(SELECT FROM test_submissions WHERE attempt_id = attempts.id) AS submitted
         FROM test_attempts attempts JOIN test_runs runs ON attempts.run_id = runs.id
         WHERE runs.id = ${runId}::uuid AND attempts.account_id = ${accountId}::uuid
           AND clock_timestamp() < runs.deadline_at
@@ -262,6 +263,7 @@ export class TestingService {
       if (!previous) throw apiError(409, "TEST_CLOSED");
       if (previous.consent_version !== version)
         throw apiError(400, "CONSENT_VERSION_INVALID");
+      if (previous.submitted) throw apiError(409, "TEST_ALREADY_SUBMITTED");
       return { id: previous.id, run: presentRun(run, true) };
     });
   }
@@ -294,10 +296,15 @@ export class TestingService {
       if (attempt.consent_version !== consentVersion)
         throw apiError(400, "CONSENT_VERSION_INVALID");
 
-      const [submitted] = await db.$queryRaw<{ exists: boolean }[]>`
-        SELECT EXISTS(SELECT FROM test_submissions WHERE attempt_id = ${attemptId}::uuid)
+      const [submitted] = await db.$queryRaw<{ same: boolean }[]>`
+        SELECT answers = ${JSON.stringify(answers)}::jsonb
+          AND words IS NOT DISTINCT FROM ${words ? JSON.stringify(words) : null}::jsonb AS same
+        FROM test_submissions WHERE attempt_id = ${attemptId}::uuid
       `;
-      if (submitted.exists) return;
+      if (submitted) {
+        if (submitted.same) return;
+        throw apiError(409, "TEST_ALREADY_SUBMITTED");
+      }
       const receivedAtMs = received_at.getTime();
       if (attempt.finish_requested_at) {
         if (

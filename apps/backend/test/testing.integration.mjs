@@ -160,8 +160,8 @@ test(
     assert.deepEqual(runForSecond.test.blocks, []);
 
     const joinPath = `/tests/runs/${run.id}/attempts`;
-    const join = (cookie) =>
-      request(joinPath, 201, { method: "POST", body: consent, cookie });
+    const join = (cookie, status = 201) =>
+      request(joinPath, status, { method: "POST", body: consent, cookie });
     await request(joinPath, 400, {
       method: "POST",
       cookie: first,
@@ -211,6 +211,10 @@ test(
     await submit(payload, second, 403);
     await submit({ ...payload, reason: "expired" }, first, 409);
     await Promise.all([submit(payload, first), submit(payload, first)]);
+    const alreadySubmitted = await join(first, 409);
+    assert.equal(alreadySubmitted.body.error.code, "TEST_ALREADY_SUBMITTED");
+    const different = await submit({ ...payload, answers: [{ ...answers[0], value: "Другой ответ" }] }, first, 409);
+    assert.equal(different.body.error.code, "TEST_ALREADY_SUBMITTED");
     assert.equal(
       (await request(resultsPath, 200, { cookie: admin })).body.status,
       "running",
@@ -324,12 +328,18 @@ test(
       { cookie: first },
       { cookie: second },
       { cookie: third },
+      { cookie: fourth },
+      { cookie: fifth },
+      { cookie: afterCutoff },
       { cookie: late },
     ] = await Promise.all([
       request("/auth/login", 200, {
         method: "POST",
         body: { email: adminEmail, password: adminPassword },
       }),
+      register(),
+      register(),
+      register(),
       register(),
       register(),
       register(),
@@ -367,8 +377,9 @@ test(
     const joinPath = `/tests/runs/${run.id}/attempts`;
     const join = (cookie, status = 201) =>
       request(joinPath, status, { method: "POST", cookie, body: consent });
-    const [{ body: firstAttempt }, { body: secondAttempt }, { body: thirdAttempt }] = await Promise.all(
-      [join(first), join(second), join(third)],
+    const [{ body: firstAttempt }, { body: secondAttempt }, { body: thirdAttempt },
+      { body: fourthAttempt }, { body: fifthAttempt }, { body: afterCutoffAttempt }] = await Promise.all(
+      [first, second, third, fourth, fifth, afterCutoff].map((cookie) => join(cookie)),
     );
     assert.deepEqual(firstAttempt.run.test.wordCloud, wordCloud);
     assert.equal(
@@ -416,27 +427,33 @@ test(
         },
       });
     const answer = { blockId, questionId, type: "open", value: "Практика" };
-    await submit(firstAttempt, first, {
+    const firstAnswer = {
       answers: [answer],
-      words: ["Встреча", "Открытость", "Вдохновение"],
-    });
-    await submit(firstAttempt, first, { words: ["Команда"] });
-    await submit(secondAttempt, second, { words: ["встреча", "Новаторство", "Взаимопомощь"] });
+      words: ["Огонь", "Вдохновение", "Диалог"],
+    };
+    await submit(firstAttempt, first, { words: ["Огонь", "огонь"] }, 400);
+    await submit(firstAttempt, first, firstAnswer);
+    await submit(firstAttempt, first, { words: ["Команда"] }, 409);
+    await submit(secondAttempt, second, { words: ["огонь", "Формат"] });
+    await submit(thirdAttempt, third, { words: ["ОГОНЬ"] });
+    await submit(fourthAttempt, fourth, { words: ["Лёд"] });
+    await submit(fifthAttempt, fifth, { words: ["Клавиатура"] });
     if (databaseUrl) {
       await expireRun(run.id);
-      await submit(thirdAttempt, third, { words: ["Примеры"] }, 409);
-      await submit(firstAttempt, first, { words: ["Команда"] });
+      await submit(afterCutoffAttempt, afterCutoff, { words: ["Примеры"] }, 409);
+      await submit(firstAttempt, first, firstAnswer);
       const { body: results } = await request(resultsPath, 200, {
         cookie: admin,
       });
       assert.equal(results.status, "finished");
-      assert.equal(results.submitted, 2);
+      assert.equal(results.submitted, 5);
       assert.deepEqual(results.words, [
-        { word: "встреча", count: 2 },
+        { word: "огонь", count: 3 },
         { word: "вдохновение", count: 1 },
-        { word: "взаимопомощь", count: 1 },
-        { word: "новаторство", count: 1 },
-        { word: "открытость", count: 1 },
+        { word: "диалог", count: 1 },
+        { word: "клавиатура", count: 1 },
+        { word: "лёд", count: 1 },
+        { word: "формат", count: 1 },
       ]);
     }
   },

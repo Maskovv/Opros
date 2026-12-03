@@ -125,6 +125,10 @@ function questionReference(blockId: string, questionId: string) {
   return `${blockId}/${questionId}`;
 }
 
+function normalizeCloudWord(word: string) {
+  return word.trim().normalize("NFC").toLowerCase().replaceAll("‑", "-");
+}
+
 const submissionSchema = consentSchema.extend({
   slug: id,
   runId: id,
@@ -140,6 +144,9 @@ const submissionSchema = consentSchema.extend({
     )
     .min(1)
     .max(MAX_CLOUD_WORDS)
+    .refine(
+      (words) => new Set(words.map(normalizeCloudWord)).size === words.length,
+    )
     .optional(),
   answers: z
     .array(answerSchema)
@@ -348,9 +355,9 @@ export function wordFrequencies(submissions: TestAnswer[][]) {
 
 export function cloudWordFrequencies(submissions: string[][]) {
   return countWords(
-    submissions
-      .flat()
-      .map((word) => word.normalize("NFC").toLowerCase().replaceAll("‑", "-")),
+    submissions.flatMap((words) =>
+      Array.from(new Set(words.map(normalizeCloudWord))),
+    ),
   );
 }
 

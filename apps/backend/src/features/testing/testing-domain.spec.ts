@@ -26,6 +26,16 @@ void test("counts all valid dedicated cloud words across submissions and combine
   );
 });
 
+void test("a historic response with repeated words contributes once per word", () => {
+  assert.deepEqual(
+    cloudWordFrequencies([["Огонь", "огонь", "Лёд"], ["ОГОНЬ"]]),
+    [
+      { word: "огонь", count: 2 },
+      { word: "лёд", count: 1 },
+    ],
+  );
+});
+
 const blockId = "c2dc89cb-9fef-45ef-b284-f5107c904f8b";
 const questionId = "c2dc89cb-9fef-45ef-b284-f5107c904f8c";
 const draft = {
@@ -146,6 +156,8 @@ void test("validates one to three words and counts the cloud as a final block", 
     ["я".repeat(31)],
     ["два слова"],
     [" "],
+    ["Огонь", " огонь "],
+    ["По-новому", "по‑новому"],
   ]) {
     assert.throws(() => parseSubmission({ ...submission, words }));
   }
