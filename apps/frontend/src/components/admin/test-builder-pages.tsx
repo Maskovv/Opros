@@ -111,7 +111,7 @@ function TestDetails({ id, api }: { id: string; api: TestBuilderApi }) {
       <p className="error" role="alert">{missing ? text.notFound : common.failure}</p>
       {!missing && <button type="button" className="btn-secondary" onClick={() => void test.refetch()}>{common.retry}</button>}
     </div>}
-    {saved && <><div className="admin-actions">
+    {saved && <><div className="admin-actions test-builder-launch-actions">
       <TestQr slug={saved.id} title={saved.title} api={testFlowApi} />
       <Link className="btn-secondary admin-back-link" href={testResultsPath(saved.id)}>{resultsText.results}</Link>
     </div><TestBuilderEditor initial={{
