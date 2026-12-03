@@ -8,6 +8,7 @@ import { ApiError } from "../../api/client";
 import { adminText as text } from "../../content/admin-events";
 import { createAdminEventSchema } from "../../schemas/admin-events";
 import type { AdminEvent, AdminEventListQuery } from "../../types/admin-events";
+import { ExpandableText } from "./expandable-text";
 import { Pagination } from "./list-controls";
 
 const listKey = ["admin", "events"] as const;
@@ -81,21 +82,32 @@ export function EventList() {
       {query.isError && <div><p role="alert">{text.failure}</p><button className="btn-secondary" onClick={() => void query.refetch()}>{text.retry}</button></div>}
       {query.data && <>
         {!query.data.items.length ? <p>{text.empty}</p> : (
-          <div className="table-scroll"><table className="admin-table">
-            <thead><tr><th scope="col">{text.eventTitle}</th><th scope="col">{text.registrationStatus}</th><th scope="col">{text.actions}</th></tr></thead>
-            <tbody>{query.data.items.map((event) => <tr key={event.id}>
-              <th scope="row">{event.title}<Link href={`/e/${event.slug}`} className="table-link">{text.link}</Link></th>
-              <td><div className="admin-event-meta">
-                <span>{text[event.registrationStatus]}</span>
-                <button className="btn-secondary" type="button" disabled={Boolean(pending || editing)}
+          <div className="admin-event-table-container"><table className="admin-table admin-event-table" role="table" aria-label={text.events}>
+            <thead role="rowgroup"><tr role="row">
+              <th role="columnheader" scope="col">{text.eventTitle}</th>
+              <th role="columnheader" scope="col">{text.registrationStatus}</th>
+              <th role="columnheader" scope="col">{text.actions}</th>
+            </tr></thead>
+            <tbody role="rowgroup">{query.data.items.map((event) => <tr role="row" key={event.id}>
+              <th role="rowheader" scope="row">
+                <ExpandableText text={event.title} />
+                <Link href={`/e/${event.slug}`} className="table-link">{text.link}</Link>
+              </th>
+              <td role="cell">
+                <span className="admin-event-cell-label" aria-hidden="true">{text.registrationStatus}</span>
+                <div className="admin-event-meta">
+                <span className={`admin-event-status admin-event-status-${event.registrationStatus}`}>{text[event.registrationStatus]}</span>
+                <button className="btn-secondary btn-quiet" type="button" disabled={Boolean(pending || editing)}
                   onClick={() => setEditing(event)}>{text.edit}</button>
               </div></td>
-              <td><div className="admin-actions admin-event-actions">
+              <td role="cell">
+                <span className="admin-event-cell-label" aria-hidden="true">{text.actions}</span>
+                <div className="admin-actions admin-event-actions">
                 <Link className="btn-secondary" href={`/admin/events/${event.id}/form`}>{text.editor}</Link>
-                <button className="btn-secondary" type="button" disabled={Boolean(pending || editing)} onClick={() => void act(event, "status")}>
+                <button className="btn-secondary btn-quiet" type="button" disabled={Boolean(pending || editing)} onClick={() => void act(event, "status")}>
                   {event.registrationStatus === "open" ? text.closeRegistration : text.openRegistration}
                 </button>
-                <button className="btn-secondary" type="button" disabled={Boolean(pending || editing)} onClick={() => void act(event, "export")}>
+                <button className="btn-secondary btn-quiet" type="button" disabled={Boolean(pending || editing)} onClick={() => void act(event, "export")}>
                   {pending?.id === event.id && pending.action === "export" ? text.exporting : text.export}
                 </button>
               </div></td>
