@@ -55,7 +55,7 @@ function SearchForm({ api }: { api: TestFlowApi }) {
   }
 
   return <>
-    <form className="form respondent-form" method="post" onSubmit={(event) => void search(event)}>
+    <form className="form respondent-form" method="post" aria-label={text.respondents} onSubmit={(event) => void search(event)}>
       <label className="field">{text.codeLabel}
         <input type="text" value={input} onChange={(event) => selectCode(event.target.value)}
         disabled={status === "pending"} autoComplete="off" spellCheck={false}
@@ -86,8 +86,8 @@ function SearchForm({ api }: { api: TestFlowApi }) {
 }
 
 function RespondentDetails({ result }: { result: RespondentProfile }) {
-  return <div className="admin-editor">
-    {result.registrations.length > 0 && <section className="admin-editor">
+  return <div className="respondent-profile">
+    {result.registrations.length > 0 && <section className="respondent-profile-section">
       <h2>{text.registrationDetails}</h2>
       {result.registrations.map(({ eventTitle, fields }, index) => <section key={index} className="respondent-block">
         <h3>{eventTitle}</h3>
@@ -97,7 +97,7 @@ function RespondentDetails({ result }: { result: RespondentProfile }) {
         </div>)}</dl>
       </section>)}
     </section>}
-    {result.tests.length > 0 && <section className="admin-editor">
+    {result.tests.length > 0 && <section className="respondent-profile-section">
       <h2>{text.completedTests}</h2>
       {result.tests.map((test, index) => <RespondentAnswers key={index} result={test} />)}
     </section>}
@@ -106,15 +106,15 @@ function RespondentDetails({ result }: { result: RespondentProfile }) {
 
 function MaskedField({ label, value }: { label: string; value: string }) {
   const [shown, setShown] = useState(false);
-  return <div className="admin-actions">
+  return <div className="admin-actions respondent-contact">
     <span>{shown ? value : "••••••"}</span>
-    <button type="button" className="btn-secondary" aria-label={`${shown ? text.hide : text.reveal} — ${label}`}
+    <button type="button" className="btn-secondary btn-quiet" aria-label={`${shown ? text.hide : text.reveal} — ${label}`}
       aria-pressed={shown} onClick={() => setShown(!shown)}>{shown ? text.hide : text.reveal}</button>
   </div>;
 }
 
 function RespondentAnswers({ result }: { result: Omit<RespondentResult, "code"> }) {
-  return <section className="admin-editor">
+  return <section className="respondent-answers">
     <h3>{result.test.title}</h3>
     {result.test.blocks.map((block, index) => <section key={block.id} className="respondent-block">
       <h4>{text.block(index + 1, result.test.blocks.length)}</h4>
