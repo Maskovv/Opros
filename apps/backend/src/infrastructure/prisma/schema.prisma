@@ -44,8 +44,18 @@ model Account {
   role         AccountRole      @default(user)
   consents     AccountConsent[]
   sessions     Session[]
+  emailVerification AccountEmailVerification?
 
   @@map("account")
+}
+
+model AccountEmailVerification {
+  accountId  String   @id @db.Uuid @map("account_id")
+  email      String
+  verifiedAt DateTime @default(now()) @db.Timestamptz @map("verified_at")
+  account    Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@map("account_email_verification")
 }
 
 model AccountConsent {

@@ -29,6 +29,9 @@ export async function createRegisteredSession(
       consentedAt: input.consentedAt,
     },
   });
+  await transaction.accountEmailVerification.create({
+    data: { accountId: user.id, email: input.email },
+  });
   return newSession(transaction, user);
 }
 
