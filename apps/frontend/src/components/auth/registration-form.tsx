@@ -158,7 +158,6 @@ function RegistrationSteps({ next }: { next?: string }) {
             <label className="consent"><input type="checkbox" checked={consent} disabled={busy || sessionActive}
               onChange={(event) => setConsent(event.target.checked)} /><span>{legal.checkbox}</span></label>
             <p className="support">{legal.undertaking}</p>
-            {consentVersion && <p className="support">{useAuthMocks ? legal.mockVersion(consentVersion) : legal.version(consentVersion)}</p>}
             <nav className="legal-links">
               <Link href={legalDocumentPath("/privacy", path)}>{legal.privacyTitle}</Link>
               <Link href={legalDocumentPath("/consent", path)}>{legal.consentTitle}</Link>
@@ -180,6 +179,5 @@ function RegistrationSteps({ next }: { next?: string }) {
         {sessionActive && <button type="button" className="btn-secondary" disabled={busy}
           onClick={() => logout.mutate()}>{authText.signOut}</button>}
       </form>}
-    <Link className="alternate" href={login} prefetch={false}>{authText.signIn}</Link>
   </section>;
 }
