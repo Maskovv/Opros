@@ -1,11 +1,16 @@
 import { expect, test } from "vitest";
-import { savedTestSchema, testBuilderEditorDraftSchema, testDraftSchema } from "./test-builder";
+import { savedTestSchema, testBuilderEditorDraftSchema, testDraftSchema, testDurationSchema } from "./test-builder";
 
 const block = {
   id: "77c00edb-45d7-420d-a684-dc29de467d90",
   questions: [{ id: "7d6fd0a5-98a8-4152-b14d-e2658feb14d4", type: "open", text: "Что запомнилось?" }],
 };
 const draft = { title: "Проверка опроса", durationMinutes: 5, showWordCloud: true, blocks: [block] };
+
+test("accepts only whole test durations from one to fifteen minutes", () => {
+  for (const duration of [1, 5, 10, 15]) expect(testDurationSchema.parse(duration)).toBe(duration);
+  for (const duration of [0, 1.5, 16]) expect(testDurationSchema.safeParse(duration).success).toBe(false);
+});
 
 test("an enabled cloud requires an explicit prompt when saving in the editor", () => {
   expect(testBuilderEditorDraftSchema.safeParse(draft).success).toBe(false);

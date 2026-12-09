@@ -8,7 +8,7 @@ async function login(page: Page, role: "admin" | "user" = "admin") {
   await expect(page).toHaveURL(role === "admin" ? /\/admin\/events$/u : /\/me$/u);
 }
 
-test("демо показывает шесть диаграмм, таблицы и облако последним", async ({ page, baseURL }) => {
+test("виды диаграмм соответствуют вопросам, облако показывается последним", async ({ page, baseURL }) => {
   test.slow();
   const requests: string[] = [];
   page.on("request", (request) => requests.push(request.url()));
@@ -22,23 +22,27 @@ test("демо показывает шесть диаграмм, таблицы 
   const first = page.getByRole("region", { name: "Блок 1", exact: true });
   const second = page.getByRole("region", { name: "Блок 2", exact: true });
   const kind = first.getByLabel("Вид диаграммы");
+  await expect(kind.getByRole("option")).toHaveText(["Горизонтальные столбцы", "Таблеточки", "Зонт"]);
+  const secondKind = second.getByLabel("Вид диаграммы");
+  await expect(secondKind.getByRole("option")).toHaveText(["Кольцевая", "Горизонтальные столбцы", "Составной столбец"]);
   for (const [value, name] of [
-    ["sunburst", "Зонт"], ["donut", "Кольцевая"], ["bars", "Горизонтальные столбцы"],
-    ["pills", "Таблеточки"], ["radar", "Радар"], ["stacked", "Составной столбец"],
+    ["sunburst", "Зонт"], ["bars", "Горизонтальные столбцы"], ["pills", "Таблеточки"],
   ]) {
     await kind.selectOption(value);
     await expect(first.getByRole("figure")).toContainText(name);
-    await expect(second.getByLabel("Вид диаграммы")).toHaveValue("bars");
+    await expect(secondKind).toHaveValue("donut");
   }
-  await expect(second.getByRole("option", { name: "Радар" })).toBeDisabled();
+  await secondKind.selectOption("stacked");
+  await expect(second.getByRole("figure")).toContainText("Составной столбец");
   await first.getByRole("button", { name: "Показать как таблицу" }).click();
   await expect(first.getByRole("row", { name: /^4 6 37%?$/u })).toBeVisible();
   const shares = await first.getByRole("table").locator("tbody tr td:last-child").allTextContents();
   expect(shares.reduce((sum, value) => sum + Number.parseInt(value, 10), 0)).toBe(100);
   await first.getByRole("button", { name: "Показать диаграмму" }).click();
-  await kind.selectOption("radar");
+  await kind.selectOption("sunburst");
   await first.getByLabel("Вопрос").selectOption("open");
-  await expect(kind).toHaveValue("bars");
+  await expect(kind).toHaveCount(0);
+  await expect(first.getByRole("figure")).toContainText("Горизонтальные столбцы");
   await expect(first.getByText("Без ответа")).toBeVisible();
   await first.getByLabel("Вопрос").selectOption("rating");
   await kind.selectOption("sunburst");
@@ -55,9 +59,11 @@ test("демо показывает шесть диаграмм, таблицы 
   await present.press("Enter");
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Блок 1" })).toBeFocused();
+  await expect(dialog.getByRole("figure")).toContainText("Зонт");
   expect((await dialog.boundingBox())?.width).toBe(page.viewportSize()?.width);
   await page.keyboard.press("ArrowRight");
   await expect(dialog.getByRole("heading", { name: "Блок 2" })).toBeFocused();
+  await expect(dialog.getByRole("figure")).toContainText("Составной столбец");
   await page.keyboard.press("ArrowRight");
   await expect(dialog.getByRole("heading", { name: "Облако слов" })).toBeFocused();
   await expect(dialog.getByRole("button", { name: "Далее" })).toBeDisabled();
@@ -78,7 +84,10 @@ test("демо показывает шесть диаграмм, таблицы 
         const cloudBox = list.getBoundingClientRect();
         const cx = cloudBox.x + cloudBox.width / 2;
         const cy = cloudBox.y + cloudBox.height / 2;
-        const boxes = Array.from(list.children, (word) => word.getBoundingClientRect());
+        const words = Array.from(list.children);
+        const rotations = words.map((word) => new DOMMatrixReadOnly(getComputedStyle(word).transform));
+        if (rotations[0].b !== 0 || !rotations.some(({ b }) => b === -1)) return false;
+        const boxes = words.map((word) => word.getBoundingClientRect());
         const radii = boxes.map((word) => Math.hypot(word.x + word.width / 2 - cx, word.y + word.height / 2 - cy));
         return radii[0] < 1 && radii.every((radius, index) => !index || radius + 1 >= radii[index - 1])
           && boxes.every((box, index) => boxes.slice(0, index).every((other) =>

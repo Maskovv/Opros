@@ -10,6 +10,7 @@ import { testFlowApi } from "../../api/test-flow";
 import { DEMO_TEST_SLUG, testEntryPath } from "../../config/test-flow";
 import { testLaunchPath } from "../../config/test-launch";
 import { useAuthMocks } from "../../config/auth";
+import { TEST_FINISH_GRACE_SECONDS } from "../../config/limits";
 import { ADMIN_TESTS_PATH, testResultsQueryKey } from "../../config/results";
 import { testFlowText as text } from "../../content/test-flow";
 import { resultsText } from "../../content/results";
@@ -222,7 +223,7 @@ function Presentation({ api, slug, title, headingId, origin, demo, close }: {
       onClose={() => finishTrigger.current?.focus()}>
       <h2 id={finishHeadingId}>{text.finishTitle}</h2>
       <p>{run.data?.test.title ?? title}</p>
-      <p id={finishMessageId}>{text.finishWarning}</p>
+      <p id={finishMessageId}>{text.finishWarning(TEST_FINISH_GRACE_SECONDS)}</p>
       {finishFailed && <p role="alert" className="error">{text.finishFailure}</p>}
       <div className="admin-actions">
         <button type="button" className="btn-secondary" autoFocus disabled={finishing}

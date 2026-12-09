@@ -3,12 +3,12 @@ import { apiError, validate } from "../../common/api-error";
 
 const MAX_BLOCKS = 10;
 const MAX_QUESTIONS_IN_BLOCK = 5;
-const MIN_DURATION_MINUTES = 5;
-const MAX_DURATION_MINUTES = 10;
+const MIN_DURATION_MINUTES = 1;
+const MAX_DURATION_MINUTES = 15;
 const MAX_CLOUD_WORDS = 3;
 const MAX_CLOUD_WORD_LENGTH = 30;
 const RATING_SCALE_VALUES = [5, 10] as const;
-export const HOST_FINISH_GRACE_SECONDS = 15;
+export const HOST_FINISH_GRACE_SECONDS = 10;
 export const RESPONDENT_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const RESPONDENT_CODE_LENGTH = 6;
 export const RESPONDENT_CODE_PREFIX = "R-";

@@ -1,7 +1,7 @@
 import { parseBody } from "../api/admin-request";
 import { ApiError } from "../api/client";
 import { MOCK_CONSENT_VERSION } from "../config/auth";
-import { MIN_TEST_DURATION_MINUTES, TEST_FINISH_GRACE_MS } from "../config/limits";
+import { DEFAULT_TEST_DURATION_MINUTES, TEST_FINISH_GRACE_SECONDS } from "../config/limits";
 import { DEMO_TEST_SLUG } from "../config/test-flow";
 import { DEMO_RESULTS_ID } from "../config/results";
 import { testFlowText } from "../content/test-flow";
@@ -15,7 +15,7 @@ import type { PublicTest, RespondentResult, TestFlowApi, TestRun, TestSubmission
 import { demoResults } from "./demo-results";
 
 const demoTest: PublicTest = {
-  slug: DEMO_TEST_SLUG, title: testFlowText.demoTitle, durationMinutes: MIN_TEST_DURATION_MINUTES,
+  slug: DEMO_TEST_SLUG, title: testFlowText.demoTitle, durationMinutes: DEFAULT_TEST_DURATION_MINUTES,
   blocks: [
     { id: "demo-first", questions: [
       { id: "79111cc3-8fb1-4371-b2ec-494680364e67", type: "open", text: "Что вам запомнилось на встрече?" },
@@ -131,7 +131,7 @@ export function createMockTestFlow(
       if (run.finishRequestedAtMs === undefined) {
         if (now >= run.deadlineMs) throw new ApiError("TEST_CLOSED", 409);
         run.finishRequestedAtMs = now;
-        run.submissionClosesAtMs = Math.min(now + TEST_FINISH_GRACE_MS, run.deadlineMs);
+        run.submissionClosesAtMs = Math.min(now + TEST_FINISH_GRACE_SECONDS * 1000, run.deadlineMs);
       }
       return structuredClone(run);
     },

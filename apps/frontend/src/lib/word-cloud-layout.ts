@@ -10,8 +10,11 @@ export function cloudWordWeight(frequency: number, maxFrequency: number) {
   return Math.log1p(frequency) / Math.log1p(maxFrequency);
 }
 
-export function packWordCloud(boxes: Box[], width: number, gap: number) {
-  if (!boxes.length) return { points: [], height: 0 };
+export function packWordCloud(measured: Box[], width: number, gap: number) {
+  const vertical = measured.map((box, index) => index % 3 === 1 && box.width > box.height && box.width < width);
+  const boxes = measured.map((box, index) => vertical[index]
+    ? { width: box.height, height: box.width } : box);
+  if (!boxes.length) return { points: [], height: 0, vertical };
   const cells = new Map<string, Rectangle[]>();
   const points: Point[] = [];
   let radius = 0;
@@ -75,5 +78,5 @@ export function packWordCloud(boxes: Box[], width: number, gap: number) {
   }
 
   const height = Math.max(128, Math.ceil(2 * (extent + gap)));
-  return { height, points: points.map(({ x, y }) => ({ x: x + width / 2, y: y + height / 2 })) };
+  return { height, vertical, points: points.map(({ x, y }) => ({ x: x + width / 2, y: y + height / 2 })) };
 }

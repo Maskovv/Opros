@@ -1,8 +1,10 @@
 export const DEMO_RESULTS_ID = "demo-results";
 export const ADMIN_TESTS_PATH = "/admin/tests";
-export const CHART_KINDS = ["sunburst", "donut", "bars", "pills", "radar", "stacked"] as const;
-export const DEFAULT_CHART = "bars";
-export const RADAR_MIN_CATEGORIES = 3;
+export const CHARTS_BY_QUESTION_TYPE = {
+  rating: ["bars", "pills", "sunburst"],
+  yes_no: ["donut", "bars", "stacked"],
+  open: ["bars"],
+} as const;
 
 export function testResultsPath(id: string) {
   return `${ADMIN_TESTS_PATH}/${encodeURIComponent(id)}/results`;

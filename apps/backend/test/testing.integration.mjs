@@ -395,7 +395,7 @@ test(
     assert.ok(finish.finishRequestedAtMs >= run.startedAtMs);
     assert.equal(
       finish.submissionClosesAtMs,
-      Math.min(run.deadlineMs, finish.finishRequestedAtMs + 15_000),
+      Math.min(run.deadlineMs, finish.finishRequestedAtMs + 10_000),
     );
     assert.equal(repeat.submissionClosesAtMs, finish.submissionClosesAtMs);
     await join(late, 409);

@@ -1,10 +1,11 @@
 export const MAX_TEST_BLOCKS = 10;
 export const MAX_QUESTIONS_PER_BLOCK = 5;
-export const MIN_TEST_DURATION_MINUTES = 5;
-export const MAX_TEST_DURATION_MINUTES = 10;
+export const MIN_TEST_DURATION_MINUTES = 1;
+export const MAX_TEST_DURATION_MINUTES = 15;
+export const DEFAULT_TEST_DURATION_MINUTES = 5;
 export const MAX_WORD_CLOUD_WORDS = 3;
 export const MAX_WORD_CLOUD_WORD_LENGTH = 30;
-export const TEST_FINISH_GRACE_MS = 15_000;
+export const TEST_FINISH_GRACE_SECONDS = 10;
 export const RATING_SCALE_VALUES = [5, 10] as const;
 export const MIN_REGISTRATION_PASSWORD_LENGTH = 8;
 export const MAX_REGISTRATION_PASSWORD_LENGTH = 128;

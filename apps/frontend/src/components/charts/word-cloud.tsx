@@ -27,10 +27,10 @@ export function WordCloud({ words }: { words: WordFrequency[] }) {
         const width = element.clientWidth;
         if (width <= 0 || width === measuredWidth) return;
         measuredWidth = width;
-        const boxes = Array.from(element.children, (word) => {
-          const box = word.getBoundingClientRect();
-          return { width: Math.min(width, box.width), height: box.height };
-        });
+        const boxes = Array.from(element.querySelectorAll("li"), (word) => ({
+          width: Math.min(width, word.offsetWidth),
+          height: word.offsetHeight,
+        }));
         setGeometry({ ranked, layout: packWordCloud(boxes, width, width < 480 ? 6 : 10) });
       });
     }
@@ -61,7 +61,7 @@ export function WordCloud({ words }: { words: WordFrequency[] }) {
           left: point?.x,
           top: point?.y,
         } as CSSProperties;
-        return <li key={word} style={style}>
+        return <li key={word} data-vertical={layout?.vertical[index] ? "true" : undefined} style={style}>
           <span>{word}</span><span className="sr-only">, {text.mentions}: {count}</span>
         </li>;
       })}

@@ -85,9 +85,6 @@
 .result-circle-figure > * { grid-area: 1 / 1; }
 .result-circle-figure svg { display: block; width: 100%; }
 .result-circle-count { font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-.result-radar { display: block; width: min(100%, 16rem); }
-.radar-line { fill: none; stroke: var(--border); stroke-width: 1; }
-.result-radar text { fill: var(--ink); font-size: 12px; }
 .result-stacked {
   display: flex;
   overflow: hidden;
@@ -140,10 +137,21 @@
   line-height: 1;
   color: var(--word-color);
 }
+.result-word-cloud .sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .result-word-cloud[data-positioned="true"] { display: block; }
 .result-word-cloud[data-positioned="true"] li {
   position: absolute;
   transform: translate(-50%, -50%);
+}
+.result-word-cloud[data-positioned="true"] li[data-vertical="true"] {
+  transform: translate(-50%, -50%) rotate(-90deg);
 }
 
 .results-presentation { min-height: 100%; }
@@ -174,4 +182,3 @@
 .results-presentation-inner .result-chart { font-size: clamp(1rem, 2vw, 1.5rem); }
 .results-presentation-inner .result-chart h3 { font-size: clamp(1.25rem, 3vw, 2rem); }
 .results-presentation-inner .result-circle-figure { width: min(100%, 32dvh, 23rem); }
-.results-presentation-inner .result-radar { width: min(100%, 34dvh, 24rem); }

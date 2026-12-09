@@ -22,7 +22,7 @@ describe("mock test builder", () => {
     await expect(api.create(input)).resolves.toMatchObject(input);
   });
 
-  it.each([4, 11, 5.5])("rejects duration %i", async (durationMinutes) => {
+  it.each([0, 16, 5.5])("rejects duration %i", async (durationMinutes) => {
     const api = createMockTestBuilder();
     await expect(api.create(draft({ durationMinutes }))).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
   });

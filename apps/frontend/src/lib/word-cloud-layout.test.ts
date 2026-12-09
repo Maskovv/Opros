@@ -11,11 +11,17 @@ test("scales frequency with the specified logarithmic formula", () => {
 test("keeps every box in one layout, ordered outward from the most frequent box", () => {
   const width = 320;
   const gap = 8;
-  const boxes = Array.from({ length: 75 }, (_, index) => ({
+  const measured = Array.from({ length: 75 }, (_, index) => ({
     width: index === 4 ? width : 50 + (index * 17) % 120,
     height: index % 4 === 0 ? 50 : 24,
   }));
-  const { height, points } = packWordCloud(boxes, width, gap);
+  const { height, points, vertical } = packWordCloud(measured, width, gap);
+  const boxes = measured.map((box, index) => vertical[index]
+    ? { width: box.height, height: box.width } : box);
+  expect(vertical).toHaveLength(boxes.length);
+  expect(vertical[0]).toBe(false);
+  expect(vertical[1]).toBe(true);
+  expect(vertical[4]).toBe(false);
   expect(points).toHaveLength(boxes.length);
   expect(points[0]).toEqual({ x: width / 2, y: height / 2 });
   let previousDistance = 0;

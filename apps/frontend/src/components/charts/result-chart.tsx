@@ -5,7 +5,6 @@ import { resultsText as text } from "../../content/results";
 import type { ChartKind, QuestionResult } from "../../types/results";
 import { CircularChart } from "./circular-chart";
 import { ChartLegend, LinearChart, StackedChart } from "./linear-charts";
-import { RadarChart } from "./radar-chart";
 import { ResultTable } from "./result-table";
 
 export function ResultChart({ question, kind }: { question: QuestionResult; kind: ChartKind }) {
@@ -25,7 +24,6 @@ export function ResultChart({ question, kind }: { question: QuestionResult; kind
         <figcaption className="sr-only">{text.charts[kind]}. {text.distributionDescription} {text.totalCount(total)}</figcaption>
         {kind === "bars" || kind === "pills" ? <LinearChart question={question} pills={kind === "pills"} /> : <>
           {(kind === "donut" || kind === "sunburst") && <CircularChart question={question} sunburst={kind === "sunburst"} />}
-          {kind === "radar" && <RadarChart question={question} />}
           {kind === "stacked" && <StackedChart question={question} />}
           <ChartLegend question={question} />
         </>}

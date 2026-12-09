@@ -83,6 +83,15 @@ test("startsOnlyForAdmin", async () => {
   await expect(createMockTestFlow(null, adminSession).startRun(DEMO_TEST_SLUG)).resolves.toMatchObject({ slug: DEMO_TEST_SLUG });
 });
 
+test("finishing leaves ten seconds for submissions", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const api = createMockTestFlow(null, adminSession);
+  const run = await api.startRun(DEMO_TEST_SLUG);
+  const requestedAt = Date.now();
+  const finished = await api.finishRun(DEMO_TEST_SLUG, run.id);
+  expect(finished.submissionClosesAtMs).toBe(requestedAt + 10_000);
+});
+
 test("finishing closes entry immediately and saves one partial submission before the original deadline", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   let accountId = "first";

@@ -52,9 +52,19 @@ const draft = {
   ],
 };
 
+void test("accepts only whole test durations from one to fifteen minutes", () => {
+  for (const durationMinutes of [1, 5, 10, 15]) {
+    assert.equal(
+      parseDraft({ ...draft, durationMinutes }).durationMinutes,
+      durationMinutes,
+    );
+  }
+  for (const durationMinutes of [0, 1.5, 16]) {
+    assert.throws(() => parseDraft({ ...draft, durationMinutes }));
+  }
+});
+
 void test("enforces draft limits and disallows duplicate question identifiers in one block", () => {
-  assert.throws(() => parseDraft({ ...draft, durationMinutes: 4 }));
-  assert.throws(() => parseDraft({ ...draft, durationMinutes: 11 }));
   assert.throws(() =>
     parseDraft({
       ...draft,

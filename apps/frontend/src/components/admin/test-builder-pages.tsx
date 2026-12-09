@@ -8,7 +8,7 @@ import { ApiError } from "../../api/client";
 import { testBuilderApi } from "../../api/test-builder";
 import { testFlowApi } from "../../api/test-flow";
 import { useAuthMocks } from "../../config/auth";
-import { MIN_TEST_DURATION_MINUTES } from "../../config/limits";
+import { DEFAULT_TEST_DURATION_MINUTES } from "../../config/limits";
 import { DEMO_TEST_SLUG } from "../../config/test-flow";
 import { ADMIN_TESTS_PATH, DEMO_RESULTS_ID, testResultsPath } from "../../config/results";
 import { adminText as common } from "../../content/admin-events";
@@ -25,7 +25,7 @@ import { TestQr } from "./test-qr";
 const path = ADMIN_TESTS_PATH;
 const listKey = ["admin", "tests"] as const;
 const detailKey = (id: string) => ["admin", "test", id] as const;
-const emptyDraft: TestDraft = { title: "", durationMinutes: MIN_TEST_DURATION_MINUTES, showWordCloud: false, blocks: [] };
+const emptyDraft: TestDraft = { title: "", durationMinutes: DEFAULT_TEST_DURATION_MINUTES, showWordCloud: false, blocks: [] };
 
 export function TestBuilderList() {
   return <TestList api={testBuilderApi} />;

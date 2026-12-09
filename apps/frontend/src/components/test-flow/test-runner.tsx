@@ -93,7 +93,7 @@ function TestStart({ test, api, after, backHref }: { test: PublicTest; api: Test
   }, [ready, consent, runId, closed, join.isIdle]);
 
   if (attempt) return <TestAttempt api={api} attempt={attempt} version={version} backHref={backHref} />;
-  if (join.error instanceof ApiError && join.error.code === "TEST_ALREADY_SUBMITTED") return <AlreadySubmitted backHref={backHref} />;
+  if (join.error instanceof ApiError && join.error.code === "TEST_ALREADY_SUBMITTED") return <AlreadySubmitted />;
   if (ready && !closed && !join.isError) return <section className="panel test-flow-panel test-waiting-panel" role="status">
     <h1>{text.waitingTitle}</h1><p>{text.waitingWithConsent}</p>
   </section>;
@@ -138,9 +138,8 @@ function TestStart({ test, api, after, backHref }: { test: PublicTest; api: Test
   </section>;
 }
 
-function AlreadySubmitted({ backHref }: { backHref: string }) {
+function AlreadySubmitted() {
   return <section className="panel test-flow-panel">
-    <BackLink href={backHref}>{common.back}</BackLink>
     <h1>{text.thanks}</h1><p role="status">{text.alreadySubmitted}</p>
   </section>;
 }
@@ -268,7 +267,7 @@ function TestAttempt({ api, attempt, version, backHref }: {
     else setIndex(index + 1);
   }
 
-  if (status === "already-submitted") return <AlreadySubmitted backHref={backHref} />;
+  if (status === "already-submitted") return <AlreadySubmitted />;
   const clock = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`;
   return <section className="panel test-flow-panel">
     <BackLink href={backHref}>{common.back}</BackLink>

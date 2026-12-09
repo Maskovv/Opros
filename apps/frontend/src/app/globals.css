@@ -98,6 +98,7 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px
 .error { color: var(--error); }
 
 .test-flow-panel { width: 100%; max-width: 640px; min-width: 0; }
+.test-receipt-exit { justify-self: start; }
 .test-waiting-panel { gap: 8px; }
 .test-flow-progress, .test-flow-actions, .test-flow-scale {
   display: flex;

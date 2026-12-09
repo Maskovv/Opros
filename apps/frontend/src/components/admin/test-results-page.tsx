@@ -5,10 +5,10 @@ import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { testFlowApi } from "../../api/test-flow";
-import { ADMIN_TESTS_PATH, CHART_KINDS, DEFAULT_CHART, RADAR_MIN_CATEGORIES, testResultsQueryKey } from "../../config/results";
+import { ADMIN_TESTS_PATH, CHARTS_BY_QUESTION_TYPE, testResultsQueryKey } from "../../config/results";
 import { RESPONDENT_SEARCH_PATH } from "../../config/test-flow";
 import { resultsText as text } from "../../content/results";
-import type { ChartKind, FinishedResults, QuestionResult } from "../../types/results";
+import type { ChartKind, FinishedResults } from "../../types/results";
 import type { TestFlowApi } from "../../types/test-flow";
 import { ResultChart } from "../charts/result-chart";
 import { ResultsPresentation } from "../charts/results-presentation";
@@ -54,11 +54,7 @@ function ResultsLoader({ id, api }: { id: string; api: TestFlowApi }) {
   </ResultsShell>;
 }
 
-type Selection = { questionId: string; kind: ChartKind };
-
-function radarAllowed(question: QuestionResult) {
-  return question.categories.length >= RADAR_MIN_CATEGORIES;
-}
+type Selection = { questionId: string; kind?: ChartKind };
 
 function ResultsContent({ data, refreshing, refresh }: { data: FinishedResults; refreshing: boolean; refresh: () => void }) {
   const [selections, setSelections] = useState<Record<string, Selection>>({});
@@ -66,11 +62,9 @@ function ResultsContent({ data, refreshing, refresh }: { data: FinishedResults; 
     const selection = selections[id];
     const question = questions.find((item) => item.id === selection?.questionId)
       ?? questions.find((item) => item.type !== "open") ?? questions[0];
-    const selected = selection?.kind ?? DEFAULT_CHART;
-    return {
-      id, question, label: text.block(index + 1), kind: selected === "radar" && !radarAllowed(question) ? DEFAULT_CHART : selected,
-      questions,
-    };
+    const charts = CHARTS_BY_QUESTION_TYPE[question.type];
+    const kind = charts.find((choice) => choice === selection?.kind) ?? charts[0];
+    return { id, question, label: text.block(index + 1), kind, questions, charts };
   });
 
   function select(id: string, value: Selection) {
@@ -88,28 +82,27 @@ function ResultsContent({ data, refreshing, refresh }: { data: FinishedResults; 
         {!data.demo && <button type="button" className="btn-secondary" onClick={refresh} disabled={refreshing}>{text.refresh}</button>}
       </div>
     </div>
-    {data.submitted === 0 ? <p>{text.empty}</p> : slides.map(({ id, label, question, kind, questions }, index) =>
+    {data.submitted === 0 ? <p>{text.empty}</p> : slides.map(({ id, label, question, kind, questions, charts }) =>
       <section className="result-block" key={id} aria-label={label}>
         <h2>{label}</h2>
-        <div className="result-filters admin-filters">
+        {(questions.length > 1 || charts.length > 1) && <div className="result-filters admin-filters">
           {questions.length > 1 && <label>{text.question}
-            <select value={question.id} onChange={(event) => select(id, { questionId: event.target.value, kind })}>
+            <select value={question.id} onChange={(event) => select(id, { questionId: event.target.value })}>
               {questions.map((item) => <option value={item.id} key={item.id}>{item.text}</option>)}
             </select>
           </label>}
-          <label>{text.chart}
-            <select value={kind} aria-describedby={radarAllowed(question) ? undefined : `result-radar-${index}`}
+          {charts.length > 1 && <label>{text.chart}
+            <select value={kind}
               onChange={(event) => {
-                const next = CHART_KINDS.find((choice) => choice === event.target.value);
+                const next = charts.find((choice) => choice === event.target.value);
                 if (next) select(id, { questionId: question.id, kind: next });
               }}>
-              {CHART_KINDS.map((choice) => <option value={choice} key={choice} disabled={choice === "radar" && !radarAllowed(question)}>
+              {charts.map((choice) => <option value={choice} key={choice}>
                 {text.charts[choice]}
               </option>)}
             </select>
-          </label>
-        </div>
-        {!radarAllowed(question) && <p className="support" id={`result-radar-${index}`}>{text.threeCategories}</p>}
+          </label>}
+        </div>}
         <ResultChart key={question.id} question={question} kind={kind} />
       </section>)}
     {codes.length > 0 && <section className="result-block" aria-label={text.respondents}>

@@ -30,6 +30,9 @@ async function start(page: Page) {
 async function expectReceipt(page: Page) {
   await expect(page).toHaveURL(/\/thanks$/);
   await expect(page.getByRole("heading", { name: "Спасибо за ответы" })).toBeVisible();
+  await expect(page.locator("main").getByRole("link")).toHaveCount(0);
+  await expect(page.locator("main").getByRole("button")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Выйти из аккаунта" })).toBeVisible();
   await expect(page.getByLabel("Код участника")).toHaveCount(0);
   await expect(page.locator("main")).not.toContainText(/R-[A-Z2-9]{6}/u);
 }
@@ -204,6 +207,23 @@ test("после регистрации по ссылке участник во�
   await page.getByRole("button", { name: "Создать аккаунт", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`${demo}$`, "u"));
   await expect(page.getByRole("heading", { name: demoTitle })).toBeVisible();
+});
+
+test("участник выходит из аккаунта с экрана благодарности", async ({ page }) => {
+  await page.clock.install();
+  await openDemoAsAdmin(page);
+  await page.getByRole("button", { name: "Старт", exact: true }).click();
+  await page.getByRole("link", { name: "Открыть демо-тест" }).click();
+  await start(page);
+  await page.getByLabel(openQuestion).fill(answer);
+  await page.clock.fastForward(301_000);
+  await expectReceipt(page);
+  await page.getByRole("button", { name: "Выйти из аккаунта" }).click();
+  await expect(page.getByRole("status")).toHaveText("Вы вышли из аккаунта.");
+  await expect(page).toHaveURL(/\/thanks$/);
+  await expect(page.getByRole("heading", { name: "Спасибо за ответы" })).toBeVisible();
+  await page.goto("/admin/events");
+  await expect(page).toHaveURL(/\/login$/);
 });
 
 test("таймер отправляет заполненную часть, после ошибки можно повторить", async ({ page }) => {

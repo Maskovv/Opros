@@ -108,7 +108,7 @@ test("QR, separate consent, shared run, retries and role restrictions", async ({
     await finish.click();
     const confirm = presentation.getByRole("dialog", { name: "Завершить тест?" });
     await expect(confirm.getByText(draft.title)).toBeVisible();
-    await expect(confirm.getByText(/15 секунд/)).toBeVisible();
+    await expect(confirm.getByText(/10 секунд/)).toBeVisible();
     await presentation.keyboard.press("Escape");
     await expect(confirm).not.toBeVisible();
     await expect(finish).toBeFocused();
