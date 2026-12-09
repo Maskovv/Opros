@@ -26,25 +26,18 @@ import {
 import { config } from "../../config/app.config";
 import {
   loginInput,
-  registrationInput,
   SESSION_COOKIE,
   sessionCookie,
   tokenFromCookie,
 } from "./auth-input";
 import { AuthService, type SessionUser } from "./auth.service";
-import { LoginDto, RegistrationDto } from "./auth.dto";
+import { LoginDto } from "./auth.dto";
 
 type Credentials = { email: string; password: string };
-type Registration = Credentials & { consentVersion: string };
 type Session = { user: SessionUser; token: string };
 
 export class LoginCommand extends Command<Session> {
   constructor(readonly input: Credentials) {
-    super();
-  }
-}
-export class RegisterCommand extends Command<Session> {
-  constructor(readonly input: Registration) {
     super();
   }
 }
@@ -64,14 +57,6 @@ export class LoginHandler {
   constructor(private readonly auth: AuthService) {}
   execute({ input }: LoginCommand) {
     return this.auth.login(input);
-  }
-}
-
-@CommandHandler(RegisterCommand)
-export class RegisterHandler {
-  constructor(private readonly auth: AuthService) {}
-  execute({ input }: RegisterCommand) {
-    return this.auth.register(input);
   }
 }
 
@@ -107,19 +92,6 @@ export class AuthController {
   ) {
     const { user, token } = await this.commandBus.execute(
       new LoginCommand(validate(loginInput, body)),
-    );
-    response.setHeader("Set-Cookie", sessionCookie(token, config.secureCookie));
-    return { user };
-  }
-
-  @Post("register")
-  @ApiBody({ type: RegistrationDto })
-  async register(
-    @Body() body: unknown,
-    @Res({ passthrough: true }) response: Response,
-  ) {
-    const { user, token } = await this.commandBus.execute(
-      new RegisterCommand(validate(registrationInput, body)),
     );
     response.setHeader("Set-Cookie", sessionCookie(token, config.secureCookie));
     return { user };

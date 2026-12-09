@@ -1,14 +1,36 @@
 import { Injectable } from "@nestjs/common";
-import { Prisma } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import * as argon2 from "argon2";
 import { createHash, randomBytes } from "node:crypto";
 import { apiError } from "../../common/api-error";
-import { config } from "../../config/app.config";
 import { PrismaService } from "../../infrastructure/prisma/prisma.service";
 import { SESSION_SECONDS } from "./auth-input";
 
 export type SessionUser = { id: string; role: "admin" | "user" };
 const userFields = { id: true, role: true } as const;
+
+export async function createRegisteredSession(
+  transaction: Prisma.TransactionClient,
+  input: {
+    email: string;
+    passwordHash: string;
+    consentVersion: string;
+    consentedAt: Date;
+  },
+) {
+  const user = await transaction.account.create({
+    data: { email: input.email, passwordHash: input.passwordHash },
+    select: userFields,
+  });
+  await transaction.accountConsent.create({
+    data: {
+      accountId: user.id,
+      version: input.consentVersion,
+      consentedAt: input.consentedAt,
+    },
+  });
+  return newSession(transaction, user);
+}
 
 function digest(token: string) {
   return createHash("sha256").update(token).digest("hex");
@@ -35,42 +57,6 @@ export class AuthService {
     "dummy password for absent accounts",
   );
   constructor(private readonly db: PrismaService) {}
-
-  async register(input: {
-    email: string;
-    password: string;
-    consentVersion: string;
-  }) {
-    if (
-      !config.consent.version ||
-      config.consent.version !== input.consentVersion
-    ) {
-      throw apiError(400, "CONSENT_VERSION_INVALID", {
-        consentVersion: "INVALID",
-      });
-    }
-    const passwordHash = await argon2.hash(input.password);
-    try {
-      return await this.db.$transaction(async (transaction) => {
-        const user = await transaction.account.create({
-          data: { email: input.email, passwordHash },
-          select: userFields,
-        });
-        await transaction.accountConsent.create({
-          data: { accountId: user.id, version: input.consentVersion },
-        });
-        return newSession(transaction, user);
-      });
-    } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === "P2002"
-      ) {
-        throw apiError(409, "EMAIL_ALREADY_EXISTS", { email: "EXISTS" });
-      }
-      throw error;
-    }
-  }
 
   async login(input: { email: string; password: string }) {
     const account = await this.db.account.findUnique({

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { Client } from "pg";
+import { registerFixture } from "./registration-fixture.mjs";
 
 const origin = process.env.WEBTEST_TEST_ORIGIN;
 const adminEmail = process.env.WEBTEST_ADMIN_EMAIL;
@@ -41,20 +42,22 @@ async function expireRun(runId) {
   }
 }
 
+async function register() {
+  const response = await registerFixture(origin, {
+    email: `${randomUUID()}@webtest.example`,
+    password: randomUUID(),
+    consentVersion,
+  });
+  assert.equal(response.status, 201);
+  const cookie = response.headers.getSetCookie().find((value) => value.startsWith("webtest_session="));
+  return { cookie: cookie?.split(";", 1)[0] };
+}
+
 test(
   "HTTP participation shares the deadline and retains each run snapshot and each accepted attempt",
   { skip },
   async () => {
     const consent = { consent: true, consentVersion };
-    const register = () =>
-      request("/auth/register", 201, {
-        method: "POST",
-        body: {
-          email: `${randomUUID()}@example.invalid`,
-          password: randomUUID(),
-          ...consent,
-        },
-      });
     const [{ cookie: admin }, { cookie: first }, { cookie: second }] =
       await Promise.all([
         request("/auth/login", 200, {
@@ -314,15 +317,6 @@ test(
   { skip },
   async () => {
     const consent = { consent: true, consentVersion };
-    const register = () =>
-      request("/auth/register", 201, {
-        method: "POST",
-        body: {
-          email: `${randomUUID()}@example.invalid`,
-          password: randomUUID(),
-          ...consent,
-        },
-      });
     const [
       { cookie: admin },
       { cookie: first },

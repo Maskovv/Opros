@@ -10,14 +10,21 @@ import {
   LoginHandler,
   LogoutHandler,
   MeHandler,
-  RegisterHandler,
 } from "./auth.controller";
 import { AuthService } from "./auth.service";
+import {
+  CompleteRegistrationHandler,
+  RegistrationController,
+  ResendRegistrationHandler,
+  StartRegistrationHandler,
+} from "./registration.controller";
+import { RegistrationMailer } from "./registration-mailer";
+import { RegistrationService } from "./registration.service";
 
 @Global()
 @Module({
   imports: [CqrsModule],
-  controllers: [AuthController],
+  controllers: [AuthController, RegistrationController],
   providers: [
     AuthService,
     SessionGuard,
@@ -25,7 +32,11 @@ import { AuthService } from "./auth.service";
     OptionalSessionGuard,
     LoginHandler,
     LogoutHandler,
-    RegisterHandler,
+    RegistrationService,
+    RegistrationMailer,
+    StartRegistrationHandler,
+    ResendRegistrationHandler,
+    CompleteRegistrationHandler,
     MeHandler,
   ],
   exports: [AuthService, SessionGuard, AdminGuard, OptionalSessionGuard],
