@@ -44,6 +44,7 @@ export function createMockAuth(delay = 250): AuthApi {
       if (!result.success) throw new ApiError("VALIDATION_ERROR", 400);
       const { email, consentVersion } = result.data;
       if (consentVersion !== MOCK_CONSENT_VERSION) throw new ApiError("CONSENT_VERSION_INVALID", 400, ["consentVersion"]);
+      if (accounts.has(email.toLowerCase())) throw new ApiError("EMAIL_ALREADY_EXISTS", 409);
       if (pending?.email === email.toLowerCase()) checkRetry();
       const sentAt = Date.now();
       pending = { ...result.data, email: email.toLowerCase(), sentAt, expiresAt: sentAt + 15 * 60_000, attempts: 0, code: MOCK_REGISTRATION_CODE };

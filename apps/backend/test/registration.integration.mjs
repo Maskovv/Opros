@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
+import pg from "pg";
+import { registerFixture } from "./registration-fixture.mjs";
 
 const origin = process.env.WEBTEST_TEST_ORIGIN;
 const version = process.env.CONSENT_VERSION;
+const database = process.env.WEBTEST_TEST_DATABASE_URL;
 
 function request(path, { method = "POST", data, cookie } = {}) {
   return fetch(new URL(`/api/v1/auth${path}`, origin), {
@@ -64,15 +67,41 @@ void test("changing email invalidates the old browser request and clears its coo
   assert.equal((await request("/register", { data, cookie })).status, 400);
 });
 
+void test("an occupied address is rejected before creating a registration request", { skip: !origin || !version || !database }, async () => {
+  const email = `occupied-${randomUUID()}@webtest.example`;
+  const password = "synthetic-registration-password";
+  const created = await registerFixture(origin, { email, password, consentVersion: version });
+  assert.equal(created.status, 201);
+  const { user } = await created.json();
+  for (const address of [email.toUpperCase(), email, email, email]) {
+    const result = await request("/registration/start", {
+      data: { email: address, consent: true, consentVersion: version },
+    });
+    assert.equal(result.status, 409);
+    assert.equal((await result.json()).error.code, "EMAIL_ALREADY_EXISTS");
+    assert.deepEqual(result.headers.getSetCookie(), []);
+  }
+  const limited = await request("/registration/start", {
+    data: { email, consent: true, consentVersion: version },
+  });
+  assert.equal(limited.status, 429);
+  const pool = new pg.Pool({ connectionString: database });
+  try {
+    const { rows } = await pool.query("SELECT count(*)::int AS total FROM registration_request WHERE email = $1", [email]);
+    assert.equal(rows[0].total, 0);
+  } finally { await pool.end(); }
+  const login = await request("/login", { data: { email, password } });
+  assert.equal(login.status, 200);
+  assert.deepEqual((await login.json()).user, user);
+});
+
 void test("the shared delivery limit applies to different addresses", {
   skip: !origin || !version || process.env.REGISTRATION_DAILY_LIMIT !== "1",
 }, async () => {
   await begin();
-  for (const email of [`registration-${randomUUID()}@webtest.example`, "admin@webtest.example"]) {
-    const second = await request("/registration/start", {
-      data: { email, consent: true, consentVersion: version },
-    });
-    assert.equal(second.status, 429);
-    assert.ok(Number(second.headers.get("retry-after")) > 0);
-  }
+  const second = await request("/registration/start", {
+    data: { email: `registration-${randomUUID()}@webtest.example`, consent: true, consentVersion: version },
+  });
+  assert.equal(second.status, 429);
+  assert.ok(Number(second.headers.get("retry-after")) > 0);
 });

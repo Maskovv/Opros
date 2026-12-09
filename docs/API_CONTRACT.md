@@ -15,7 +15,7 @@
 | Метод и путь | Доступ | Тело запроса | Успех | Ошибки |
 |---|---|---|---|---|
 | `POST /api/auth/login` | Публичный | `{ email, password }` | `200`, ответ сессии и установка cookie | `400 VALIDATION_ERROR`, `401 INVALID_CREDENTIALS` |
-| `POST /api/auth/registration/start` | Без сессии | `{ email, consent: true, consentVersion, next? }` | `202 { accepted: true }`, установка временной cookie | `400 VALIDATION_ERROR`, `400 CONSENT_VERSION_INVALID`, `409 REGISTRATION_SESSION_ACTIVE`, `429 REGISTRATION_RATE_LIMITED`, `503 REGISTRATION_UNAVAILABLE` |
+| `POST /api/auth/registration/start` | Без сессии | `{ email, consent: true, consentVersion, next? }` | `202 { accepted: true }`, установка временной cookie | `400 VALIDATION_ERROR`, `400 CONSENT_VERSION_INVALID`, `409 EMAIL_ALREADY_EXISTS`, `409 REGISTRATION_SESSION_ACTIVE`, `429 REGISTRATION_RATE_LIMITED`, `503 REGISTRATION_UNAVAILABLE` |
 | `GET /api/auth/registration` | Публичный | Без тела | `200 { pending, retryAfterSeconds }` | |
 | `DELETE /api/auth/registration` | Публичный | Без тела | `204`, заявка текущего браузера аннулирована, временная cookie очищена | |
 | `POST /api/auth/registration/resend` | Без сессии | Без тела | `202 { accepted: true }` | `400 REGISTRATION_CODE_INVALID`, `400 CONSENT_VERSION_INVALID`, `409 REGISTRATION_SESSION_ACTIVE`, `429 REGISTRATION_RATE_LIMITED`, `503 REGISTRATION_UNAVAILABLE` |
@@ -29,7 +29,7 @@
 
 - `email` и `password` — обязательные строки. У email удаляются внешние пробелы, после чего проверяется формат. Пароль сохраняется посимвольно. Для входа требуется непустой пароль. При регистрации применяется диапазон 8–128 символов включительно из [CONSTANTS.md](CONSTANTS.md).
 - Публичная регистрация создаёт только роль `user`. Дополнительные поля, включая `role`, отклоняются с `400 VALIDATION_ERROR`.
-- Запрос кода требует согласия. Аккаунт, запись о согласии и сессия создаются одной транзакцией после проверки кода. Одинаковый ответ запуска для нового и существующего адреса не раскрывает наличие аккаунта.
+- Запрос кода требует согласия. Аккаунт, запись о согласии и сессия создаются одной транзакцией после проверки кода. Занятый адрес при старте регистрации даёт `409 EMAIL_ALREADY_EXISTS` без письма, новой заявки и временной cookie. Регистр букв в адресе игнорируется. Попытка учитывается в лимитах на IP и адрес.
 - Код передаётся строкой из шести цифр и может начинаться с нуля. Повторная отправка меняет код. Неверный, просроченный, использованный или исчерпавший лимит попыток код даёт `REGISTRATION_CODE_INVALID`. При ограничении отправки ответ содержит `Retry-After` в секундах.
 - Временная HttpOnly-cookie хранит непрозрачный ключ заявки. `next` в ответе регистрации содержит проверенный маршрут `/t/…` либо `null` для перехода в `/me`.
 - Регистрация всегда передаёт `consent: true` и `consentVersion` — идентификатор показанной редакции согласия. Строка версии должна содержать хотя бы один непробельный символ. Идентификатор передаётся без преобразований. Фронтенд и бэкенд согласуют поддерживаемую редакцию.

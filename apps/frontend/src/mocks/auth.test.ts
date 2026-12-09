@@ -43,3 +43,11 @@ it("returns contract errors and registers users only", async () => {
   await expect(api.register({ password: registration.password, code: MOCK_REGISTRATION_CODE }))
     .rejects.toMatchObject({ status: 409, code: "REGISTRATION_SESSION_ACTIVE" });
 });
+
+it("rejects an occupied address before preparing a registration code", async () => {
+  const api = createMockAuth(0);
+  await expect(api.startRegistration({
+    email: mockAccounts[1].email.toUpperCase(), consent: true, consentVersion: MOCK_CONSENT_VERSION,
+  })).rejects.toMatchObject({ status: 409, code: "EMAIL_ALREADY_EXISTS" });
+  await expect(api.getRegistration()).resolves.toEqual({ pending: false, retryAfterSeconds: 0 });
+});

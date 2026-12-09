@@ -264,3 +264,13 @@ test("таймер отправляет заполненную часть, по�
   await expect(page.getByText(answer, { exact: true })).toBeVisible();
   await expect(page.getByText("Без ответа", { exact: true })).toHaveCount(2);
 });
+test("занятый адрес отклоняется до ввода кода", async ({ page }) => {
+  await page.goto("/register");
+  const email = page.getByLabel("Электронная почта");
+  await email.fill("USER@webtest.example");
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Отправить код" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Аккаунт с таким адресом уже существует.");
+  await expect(email).toHaveValue("USER@webtest.example");
+  await expect(page.getByLabel("Код из письма")).toHaveCount(0);
+});

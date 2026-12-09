@@ -22,6 +22,8 @@
 - `GET /api/auth/me`
 - `POST /api/auth/logout`
 
+Для занятого адреса при регистрации используется ошибка `EMAIL_ALREADY_EXISTS`.
+
 ## Лимиты
 
 | Правило | Значение |

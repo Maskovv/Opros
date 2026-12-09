@@ -68,6 +68,9 @@ function RegistrationSteps({ next }: { next?: string }) {
     else if (cause.code === "REGISTRATION_CODE_INVALID") {
       setError(authText.codeInvalid);
       void registration.refetch();
+    } else if (cause.code === "EMAIL_ALREADY_EXISTS") {
+      setError(authText.emailAlreadyExists);
+      if (pending) cancel.mutate();
     } else if (cause.code === "REGISTRATION_RATE_LIMITED") {
       const seconds = cause.retryAfterSeconds ?? REGISTRATION_RETRY_SECONDS;
       if (pending) showPending(seconds);

@@ -219,6 +219,11 @@ export class RegistrationService implements OnModuleInit, OnModuleDestroy {
         config.registration.ipPerMinute,
       );
       await debitQuota(tx, `email:${email}`, now, hour, 5);
+      const account = await tx.account.findUnique({
+        where: { email },
+        select: { id: true },
+      });
+      if (account) return "occupied" as const;
       await debitQuota(
         tx,
         "delivery",
@@ -227,10 +232,6 @@ export class RegistrationService implements OnModuleInit, OnModuleDestroy {
         config.registration.dailyLimit,
       );
 
-      const account = await tx.account.findUnique({
-        where: { email },
-        select: { id: true },
-      });
       const digest = (code: string) =>
         digestRegistrationCode(config.registration.codeSecret, id, code);
       const fixture = config.registration.mode === "fixture";
@@ -239,9 +240,7 @@ export class RegistrationService implements OnModuleInit, OnModuleDestroy {
       while (!fixture && existing?.codeDigest === digest(code))
         code = createRegistrationCode();
       const codeDigest =
-        account || (fixture && !email.endsWith("@webtest.example"))
-          ? null
-          : digest(code);
+        fixture && !email.endsWith("@webtest.example") ? null : digest(code);
       const values = {
         id,
         email,
@@ -260,6 +259,7 @@ export class RegistrationService implements OnModuleInit, OnModuleDestroy {
       });
       return codeDigest ? { code, codeDigest } : null;
     });
+    if (delivery === "occupied") throw apiError(409, "EMAIL_ALREADY_EXISTS");
     if (delivery) {
       void this.mailer.sendCode(email, delivery.code).catch(async () => {
         this.logger.warn("Registration email delivery failed");
