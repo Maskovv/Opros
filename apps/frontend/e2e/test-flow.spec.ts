@@ -195,9 +195,11 @@ test("после регистрации по ссылке участник во�
   const email = page.getByRole("textbox", { name: "Электронная почта", exact: true });
   const password = page.locator('input[autocomplete="new-password"]');
   await email.fill("new-test-user@webtest.example");
-  await password.fill("demo-user-2026");
   await page.getByRole("checkbox").check();
   await expect(email).toHaveValue("new-test-user@webtest.example");
+  await page.getByRole("button", { name: "Отправить код" }).click();
+  await page.getByLabel("Код из письма").fill("004219");
+  await password.fill("demo-user-2026");
   await expect(password).toHaveValue("demo-user-2026");
   await page.getByRole("button", { name: "Создать аккаунт", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`${demo}$`, "u"));

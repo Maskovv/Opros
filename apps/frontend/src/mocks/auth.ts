@@ -1,9 +1,9 @@
 import type { AuthApi } from "../api/auth";
 import { ApiError } from "../api/client";
-import { MOCK_CONSENT_VERSION } from "../config/auth";
+import { MOCK_CONSENT_VERSION, MOCK_REGISTRATION_CODE, REGISTRATION_RETRY_SECONDS } from "../config/auth";
 import { createBrowserUuid } from "../lib/browser-uuid";
-import { loginRequestSchema, registerRequestSchema, registerResponseSchema, sessionResponseSchema } from "../schemas/auth";
-import type { SessionResponse } from "../types/auth";
+import { loginRequestSchema, registerRequestSchema, registerResponseSchema, registrationStartSchema, sessionResponseSchema } from "../schemas/auth";
+import type { RegistrationStart, SessionResponse } from "../types/auth";
 
 export const mockAccounts = [
   { email: "admin@webtest.example", password: "demo-admin-2026", role: "admin", id: "d3e550d3-4519-4f39-bfe4-cdbf2af0f2e7" },
@@ -15,7 +15,17 @@ export function createMockAuth(delay = 250): AuthApi {
     mockAccounts.map(({ email, password, id, role }) => [email, { password, user: { id, role } }]),
   );
   let session: SessionResponse | undefined;
+  let pending: (RegistrationStart & { expiresAt: number; sentAt: number; code: string; attempts: number }) | undefined;
   const wait = () => new Promise<void>((resolve) => setTimeout(resolve, delay));
+  const retrySeconds = () => pending ? Math.max(0, Math.ceil((pending.sentAt + REGISTRATION_RETRY_SECONDS * 1000 - Date.now()) / 1000)) : 0;
+  const codeInvalid = () => new ApiError("REGISTRATION_CODE_INVALID", 400);
+  const checkSession = () => {
+    if (session) throw new ApiError("REGISTRATION_SESSION_ACTIVE", 409);
+  };
+  const checkRetry = () => {
+    const seconds = retrySeconds();
+    if (seconds) throw new ApiError("REGISTRATION_RATE_LIMITED", 429, [], seconds);
+  };
 
   return {
     async login(input) {
@@ -27,18 +37,52 @@ export function createMockAuth(delay = 250): AuthApi {
       session = { user: account.user };
       return sessionResponseSchema.parse(session);
     },
+    async startRegistration(input) {
+      await wait();
+      checkSession();
+      const result = registrationStartSchema.safeParse(input);
+      if (!result.success) throw new ApiError("VALIDATION_ERROR", 400);
+      const { email, consentVersion } = result.data;
+      if (consentVersion !== MOCK_CONSENT_VERSION) throw new ApiError("CONSENT_VERSION_INVALID", 400, ["consentVersion"]);
+      if (pending?.email === email.toLowerCase()) checkRetry();
+      const sentAt = Date.now();
+      pending = { ...result.data, email: email.toLowerCase(), sentAt, expiresAt: sentAt + 15 * 60_000, attempts: 0, code: MOCK_REGISTRATION_CODE };
+    },
+    async getRegistration() {
+      await wait();
+      return pending && pending.expiresAt > Date.now() && !session
+        ? { pending: true, retryAfterSeconds: retrySeconds() }
+        : { pending: false, retryAfterSeconds: 0 };
+    },
+    async cancelRegistration() {
+      await wait();
+      pending = undefined;
+    },
+    async resendRegistration() {
+      await wait();
+      checkSession();
+      if (!pending || pending.expiresAt <= Date.now()) throw codeInvalid();
+      checkRetry();
+      const sentAt = Date.now();
+      pending = { ...pending, sentAt, expiresAt: sentAt + 15 * 60_000, attempts: 0,
+        code: pending.code === MOCK_REGISTRATION_CODE ? "004220" : MOCK_REGISTRATION_CODE };
+    },
     async register(input) {
       await wait();
+      checkSession();
       const result = registerRequestSchema.safeParse(input);
       if (!result.success) throw new ApiError("VALIDATION_ERROR", 400);
-      const { email, password, consentVersion } = result.data;
-      if (consentVersion !== MOCK_CONSENT_VERSION) throw new ApiError("CONSENT_VERSION_INVALID", 400, ["consentVersion"]);
-      const key = email.toLowerCase();
-      if (accounts.has(key)) throw new ApiError("EMAIL_ALREADY_EXISTS", 409, ["email"]);
+      if (!pending || pending.expiresAt <= Date.now() || pending.attempts >= 5 || accounts.has(pending.email)) throw codeInvalid();
+      if (result.data.code !== pending.code) {
+        pending.attempts++;
+        throw codeInvalid();
+      }
       const user = { id: createBrowserUuid(), role: "user" as const };
-      accounts.set(key, { user, password });
+      accounts.set(pending.email, { user, password: result.data.password });
+      const next = pending.next ?? null;
+      pending = undefined;
       session = { user };
-      return registerResponseSchema.parse(session);
+      return registerResponseSchema.parse({ ...session, next });
     },
     async me() {
       await wait();

@@ -10,12 +10,23 @@ export const loginRequestSchema = z.object({
   password: z.string().min(1),
 });
 
-export const registerRequestSchema = z.strictObject({
+export const registrationStartSchema = z.strictObject({
   email: emailSchema,
-  password: z.string().min(MIN_REGISTRATION_PASSWORD_LENGTH).max(MAX_REGISTRATION_PASSWORD_LENGTH),
   consent: z.literal(true),
   consentVersion: z.string().regex(/\S/),
+  next: z.string().max(512).optional(),
 });
+
+export const registerRequestSchema = z.strictObject({
+  code: z.string().regex(/^[0-9]{6}$/u),
+  password: z.string().min(MIN_REGISTRATION_PASSWORD_LENGTH).max(MAX_REGISTRATION_PASSWORD_LENGTH),
+});
+
+export const registrationStatusSchema = z.strictObject({
+  pending: z.boolean(),
+  retryAfterSeconds: z.number().int().nonnegative(),
+});
+export const registrationAcceptedSchema = z.strictObject({ accepted: z.literal(true) });
 
 export const sessionResponseSchema = z.object({
   user: z.object({
@@ -26,4 +37,5 @@ export const sessionResponseSchema = z.object({
 
 export const registerResponseSchema = z.object({
   user: sessionResponseSchema.shape.user.extend({ role: z.literal("user") }),
+  next: z.string().nullable(),
 });

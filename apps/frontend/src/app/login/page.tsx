@@ -11,5 +11,5 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
 }
 
 async function LoginRoute({ searchParams }: Pick<PageProps<"/login">, "searchParams">) {
-  return <AuthForm mode="login" next={testReturnPath((await searchParams)[TEST_RETURN_PARAM]) ?? undefined} />;
+  return <AuthForm next={testReturnPath((await searchParams)[TEST_RETURN_PARAM]) ?? undefined} />;
 }

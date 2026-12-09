@@ -3,6 +3,8 @@ import type {
   loginRequestSchema,
   registerRequestSchema,
   registerResponseSchema,
+  registrationStartSchema,
+  registrationStatusSchema,
   roleSchema,
   sessionResponseSchema,
 } from "../schemas/auth";
@@ -10,5 +12,7 @@ import type {
 export type LoginRequest = z.infer<typeof loginRequestSchema>;
 export type RegisterRequest = z.infer<typeof registerRequestSchema>;
 export type RegisterResponse = z.infer<typeof registerResponseSchema>;
+export type RegistrationStart = z.infer<typeof registrationStartSchema>;
+export type RegistrationStatus = z.infer<typeof registrationStatusSchema>;
 export type Role = z.infer<typeof roleSchema>;
 export type SessionResponse = z.infer<typeof sessionResponseSchema>;

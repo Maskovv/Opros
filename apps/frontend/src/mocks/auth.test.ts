@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { MOCK_CONSENT_VERSION } from "../config/auth";
+import { MOCK_CONSENT_VERSION, MOCK_REGISTRATION_CODE } from "../config/auth";
 import { createMockAuth, mockAccounts } from "./auth";
 
 it.each(mockAccounts)("starts and ends a session for role $role", async ({ email, password, role }) => {
@@ -15,9 +15,11 @@ it("registers on a local HTTP origin without randomUUID", async () => {
   vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
   try {
     const api = createMockAuth(0);
-    await expect(api.register({
-      email: "phone@webtest.example", password: "mockPass", consent: true, consentVersion: MOCK_CONSENT_VERSION,
-    })).resolves.toMatchObject({ user: { id: expect.stringMatching(/^[a-f0-9-]{36}$/u), role: "user" } });
+    await api.startRegistration({
+      email: "phone@webtest.example", consent: true, consentVersion: MOCK_CONSENT_VERSION,
+    });
+    await expect(api.register({ code: MOCK_REGISTRATION_CODE, password: "mockPass" }))
+      .resolves.toMatchObject({ user: { id: expect.stringMatching(/^[a-f0-9-]{36}$/u), role: "user" } });
   } finally {
     vi.unstubAllGlobals();
   }
@@ -30,7 +32,14 @@ it("returns contract errors and registers users only", async () => {
     consent: true as const, consentVersion: MOCK_CONSENT_VERSION,
   };
   await expect(api.login(registration)).rejects.toMatchObject({ status: 401, code: "INVALID_CREDENTIALS" });
-  await expect(api.register({ ...registration, consentVersion: "other" })).rejects.toMatchObject({ code: "CONSENT_VERSION_INVALID" });
-  await expect(api.register(registration)).resolves.toMatchObject({ user: { role: "user" } });
-  await expect(api.register(registration)).rejects.toMatchObject({ status: 409, code: "EMAIL_ALREADY_EXISTS" });
+  const start = { email: registration.email, consent: true as const, consentVersion: MOCK_CONSENT_VERSION, next: "/t/demo" };
+  await expect(api.startRegistration({ ...start, consentVersion: "other" })).rejects.toMatchObject({ code: "CONSENT_VERSION_INVALID" });
+  await api.startRegistration(start);
+  await expect(api.me()).rejects.toMatchObject({ status: 401 });
+  await expect(api.resendRegistration()).rejects.toMatchObject({ status: 429 });
+  await expect(api.register({ ...{ password: registration.password }, code: "004218" })).rejects.toMatchObject({ code: "REGISTRATION_CODE_INVALID" });
+  await expect(api.register({ password: registration.password, code: MOCK_REGISTRATION_CODE }))
+    .resolves.toMatchObject({ user: { role: "user" }, next: "/t/demo" });
+  await expect(api.register({ password: registration.password, code: MOCK_REGISTRATION_CODE }))
+    .rejects.toMatchObject({ status: 409, code: "REGISTRATION_SESSION_ACTIVE" });
 });

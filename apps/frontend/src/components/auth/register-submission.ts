@@ -1,10 +1,10 @@
 import type { AuthApi } from "../../api/auth";
-import { registerRequestSchema } from "../../schemas/auth";
+import { registrationStartSchema } from "../../schemas/auth";
 
 export function submitRegistration(
-  fields: { email: string; password: string; consent: boolean },
+  fields: { email: string; consent: boolean; next?: string },
   consentVersion: string,
-  register: AuthApi["register"],
+  register: AuthApi["startRegistration"],
 ) {
-  return Promise.resolve().then(() => register(registerRequestSchema.parse({ ...fields, consentVersion })));
+  return Promise.resolve().then(() => register(registrationStartSchema.parse({ ...fields, consentVersion })));
 }

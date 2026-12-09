@@ -2,7 +2,7 @@ import { apiErrorSchema } from "../schemas/api";
 import type { ZodType } from "zod";
 
 export class ApiError extends Error {
-  constructor(readonly code: string, readonly status?: number, readonly fields: string[] = []) {
+  constructor(readonly code: string, readonly status?: number, readonly fields: string[] = [], readonly retryAfterSeconds?: number) {
     super(code);
   }
 }
@@ -21,10 +21,12 @@ export async function request(
 
   if (!response.ok) {
     const error = apiErrorSchema.safeParse(await response.json().catch(() => undefined));
+    const retryAfter = response.headers.get("retry-after");
     throw new ApiError(
       error.success ? error.data.error.code : "INVALID_RESPONSE",
       response.status,
       error.success ? Object.keys(error.data.error.fields ?? {}) : [],
+      retryAfter && /^\d+$/u.test(retryAfter) ? Number(retryAfter) : undefined,
     );
   }
   return response;
