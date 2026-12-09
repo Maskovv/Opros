@@ -31,6 +31,7 @@ jobs:
       DATABASE_URL: postgresql://webtest_ci:local-ci-fixture@127.0.0.1:5432/webtest_ci
       WEBTEST_TEST_DATABASE_URL: postgresql://webtest_ci:local-ci-fixture@127.0.0.1:5432/webtest_ci
       CONSENT_VERSION: integration-v1
+      REGISTRATION_MAIL_MODE: fixture
       NEXT_PUBLIC_CONSENT_VERSION: integration-v1
       WEBTEST_ADMIN_EMAIL: admin@webtest.example
       WEBTEST_ADMIN_PASSWORD: synthetic-ci-admin-password
