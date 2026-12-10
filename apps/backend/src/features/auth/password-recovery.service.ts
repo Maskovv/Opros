@@ -24,6 +24,7 @@ import {
   REGISTRATION_CODE_MS,
 } from "./registration-code";
 import { RegistrationMailer } from "./registration-mailer";
+import { mailDeliveryError } from "./mail-delivery-error";
 
 const invalidCode = () => apiError(400, "PASSWORD_RECOVERY_CODE_INVALID");
 
@@ -173,8 +174,10 @@ export class PasswordRecoveryService {
     if (delivery) {
       void this.mailer
         .sendRecoveryCode(email, delivery.code)
-        .catch(async () => {
-          this.logger.warn("Password recovery email delivery failed");
+        .catch(async (error: unknown) => {
+          this.logger.warn(
+            `Password recovery email delivery failed (${mailDeliveryError(error)})`,
+          );
           await this.db.passwordRecoveryRequest
             .updateMany({
               where: { id, codeDigest: delivery.digest },

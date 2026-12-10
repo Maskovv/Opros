@@ -31,6 +31,7 @@ import {
   REGISTRATION_CODE_MS,
 } from "./registration-code";
 import { RegistrationMailer } from "./registration-mailer";
+import { mailDeliveryError } from "./mail-delivery-error";
 
 type RequestData = {
   email: string;
@@ -193,19 +194,23 @@ export class RegistrationService implements OnModuleInit, OnModuleDestroy {
     });
     if (delivery === "occupied") throw apiError(409, "EMAIL_ALREADY_EXISTS");
     if (delivery) {
-      void this.mailer.sendCode(email, delivery.code).catch(async () => {
-        this.logger.warn("Registration email delivery failed");
-        await this.db.registrationRequest
-          .updateMany({
-            where: { id, codeDigest: delivery.codeDigest },
-            data: { codeDigest: null },
-          })
-          .catch(() =>
-            this.logger.warn(
-              "Failed to expire an undelivered registration code",
-            ),
+      void this.mailer
+        .sendCode(email, delivery.code)
+        .catch(async (error: unknown) => {
+          this.logger.warn(
+            `Registration email delivery failed (${mailDeliveryError(error)})`,
           );
-      });
+          await this.db.registrationRequest
+            .updateMany({
+              where: { id, codeDigest: delivery.codeDigest },
+              data: { codeDigest: null },
+            })
+            .catch(() =>
+              this.logger.warn(
+                "Failed to expire an undelivered registration code",
+              ),
+            );
+        });
     }
   }
 
