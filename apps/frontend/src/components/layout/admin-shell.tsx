@@ -38,6 +38,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
     setState("pending");
     try {
       await endSession(client, authApi.logout);
+      setState("idle");
       router.replace("/login");
       router.refresh();
     } catch {

@@ -21,6 +21,7 @@ export function AccountDashboard() {
     setLogoutState("pending");
     try {
       await endSession(client, authApi.logout);
+      setLogoutState("idle");
       router.replace("/login");
       router.refresh();
     } catch {
