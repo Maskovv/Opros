@@ -12,7 +12,6 @@ import {
 import { Command, CommandBus, CommandHandler } from "@nestjs/cqrs";
 import { ApiBody, ApiTags } from "@nestjs/swagger";
 import type { Request, Response } from "express";
-import { isIP } from "node:net";
 import { apiError, validate } from "../../common/api-error";
 import {
   OptionalSessionGuard,
@@ -21,6 +20,7 @@ import {
 import { config } from "../../config/app.config";
 import { sessionCookie } from "./auth-input";
 import { RegistrationCompleteDto, RegistrationStartDto } from "./auth.dto";
+import { emailRequestIp, RegistrationRateLimit } from "./email-requests-quota";
 import {
   registrationCompleteInput,
   registrationCookie,
@@ -29,18 +29,7 @@ import {
   type RegistrationComplete,
   type RegistrationStart,
 } from "./registration-input";
-import {
-  RegistrationRateLimit,
-  RegistrationService,
-} from "./registration.service";
-
-function clientIp(request: Request) {
-  const ip = config.secureCookie
-    ? request.get("x-opros-client-ip")
-    : request.socket.remoteAddress;
-  if (!ip || !isIP(ip)) throw apiError(503, "REGISTRATION_UNAVAILABLE");
-  return ip;
-}
+import { RegistrationService } from "./registration.service";
 
 function ensureSignedOut(request: SessionRequest) {
   if (request.user) throw apiError(409, "REGISTRATION_SESSION_ACTIVE");
@@ -121,7 +110,7 @@ export class RegistrationController {
       const key = await this.commands.execute(
         new StartRegistration(
           validate(registrationStartInput, body),
-          clientIp(request),
+          emailRequestIp(request),
         ),
       );
       response.setHeader(
@@ -165,7 +154,7 @@ export class RegistrationController {
     const key = registrationKey(request.headers.cookie);
     try {
       await this.commands.execute(
-        new ResendRegistration(key, clientIp(request)),
+        new ResendRegistration(key, emailRequestIp(request)),
       );
       if (key)
         response.setHeader(

@@ -7,7 +7,7 @@
 | Зона | Маршруты |
 |---|---|
 | Респондент | `/e/[slug]`, `/t/[slug]`, `/thanks` |
-| Вход, регистрация и документы | `/login`, `/register`, `/privacy`, `/consent` |
+| Вход, регистрация и документы | `/login`, `/register`, `/recover-password`, `/privacy`, `/consent` |
 | Кабинет | `/me` |
 | Админка | `/admin/events`, `/admin/events/[id]/form`, `/admin/questions`, `/admin/questions/import`, `/admin/tests`, `/admin/tests/[id]`, `/admin/tests/[id]/results`, `/admin/respondents` |
 
@@ -21,6 +21,11 @@
 - `POST /api/auth/registration/resend`
 - `GET /api/auth/me`
 - `POST /api/auth/logout`
+- `POST /api/auth/password-recovery/start`
+- `GET /api/auth/password-recovery`
+- `POST /api/auth/password-recovery/resend`
+- `DELETE /api/auth/password-recovery`
+- `POST /api/auth/password-recovery/complete`
 
 Для занятого адреса при регистрации используется ошибка `EMAIL_ALREADY_EXISTS`.
 
@@ -33,8 +38,8 @@
 | Длительность теста | Целое число от 1 до 15 минут, по умолчанию 5 |
 | Шкалы оценки | 5 и 10 баллов |
 | Длина пароля при регистрации | От 8 до 128 символов включительно |
-| Код подтверждения почты | 6 цифр, действует 15 минут, до 5 неверных попыток |
-| Запросы кодов | До 1 в минуту и 5 в час на адрес, по умолчанию до 120 в минуту на IP и 1400 в сутки UTC суммарно |
+| Код регистрации или восстановления | 6 цифр, действует 15 минут, до 5 неверных попыток |
+| Запросы кодов | Общие лимиты для регистрации и восстановления: один запрос кода на адрес за 60 секунд и до 5 в час, по умолчанию до 120 в минуту на IP и 1400 в сутки UTC суммарно |
 | Номер первой страницы списка | 1 |
 
 ## Публичная регистрация на мероприятие

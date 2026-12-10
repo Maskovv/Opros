@@ -18,7 +18,7 @@
 | `POST /api/auth/registration/start` | Без сессии | `{ email, consent: true, consentVersion, next? }` | `202 { accepted: true }`, установка временной cookie | `400 VALIDATION_ERROR`, `400 CONSENT_VERSION_INVALID`, `409 EMAIL_ALREADY_EXISTS`, `409 REGISTRATION_SESSION_ACTIVE`, `429 REGISTRATION_RATE_LIMITED`, `503 REGISTRATION_UNAVAILABLE` |
 | `GET /api/auth/registration` | Публичный | Без тела | `200 { pending, retryAfterSeconds }` | |
 | `DELETE /api/auth/registration` | Публичный | Без тела | `204`, заявка текущего браузера аннулирована, временная cookie очищена | |
-| `POST /api/auth/registration/resend` | Без сессии | Без тела | `202 { accepted: true }` | `400 REGISTRATION_CODE_INVALID`, `400 CONSENT_VERSION_INVALID`, `409 REGISTRATION_SESSION_ACTIVE`, `429 REGISTRATION_RATE_LIMITED`, `503 REGISTRATION_UNAVAILABLE` |
+| `POST /api/auth/registration/resend` | Без сессии | Без тела | `202 { accepted: true }` | `400 REGISTRATION_CODE_INVALID`, `400 CONSENT_VERSION_INVALID`, `409 EMAIL_ALREADY_EXISTS`, `409 REGISTRATION_SESSION_ACTIVE`, `429 REGISTRATION_RATE_LIMITED`, `503 REGISTRATION_UNAVAILABLE` |
 | `POST /api/auth/register` | Без сессии | `{ code, password }` | `201 { user: { id, role }, next }`, установка сессионной cookie | `400 VALIDATION_ERROR`, `400 CONSENT_VERSION_INVALID`, `400 REGISTRATION_CODE_INVALID`, `409 REGISTRATION_SESSION_ACTIVE`, `503 REGISTRATION_UNAVAILABLE` |
 | `GET /api/auth/me` | Действующая сессия | Без тела | `200`, ответ сессии | `401 UNAUTHORIZED` |
 | `POST /api/auth/logout` | С сессией или без неё | Без тела | `204`, пустое тело без JSON, сессия завершена и cookie очищена | `500 INTERNAL_ERROR` |
@@ -34,6 +34,21 @@
 - Временная HttpOnly-cookie хранит непрозрачный ключ заявки. `next` в ответе регистрации содержит проверенный маршрут `/t/…` либо `null` для перехода в `/me`.
 - Регистрация всегда передаёт `consent: true` и `consentVersion` — идентификатор показанной редакции согласия. Строка версии должна содержать хотя бы один непробельный символ. Идентификатор передаётся без преобразований. Фронтенд и бэкенд согласуют поддерживаемую редакцию.
 - Отсутствующее или ложное согласие и отсутствующая, пустая или пробельная версия дают `400 VALIDATION_ERROR`. Неподдерживаемая версия даёт `400 CONSENT_VERSION_INVALID` с ошибкой поля `consentVersion`. Вход использует ранее полученное согласие.
+
+### Восстановление пароля
+
+| Метод и путь | Тело запроса | Успех |
+|---|---|---|
+| `POST /api/auth/password-recovery/start` | `{ email, consent: true, consentVersion }` | `202 { accepted: true }`, временная cookie |
+| `GET /api/auth/password-recovery` | Без тела | `200 { pending, retryAfterSeconds }` |
+| `POST /api/auth/password-recovery/resend` | Без тела | `202 { accepted: true }`, обновлённая cookie |
+| `DELETE /api/auth/password-recovery` | Без тела | `204`, заявка аннулирована, временная cookie очищена |
+| `POST /api/auth/password-recovery/complete` | `{ code, password }` | `204`, пароль обновлён, сессии отозваны, временная cookie очищена |
+
+- Восстановление использует отдельную временную HttpOnly-cookie `webtest_password_recovery`. Новый код получает только `user` с отметкой, сохранённой при успешной регистрации после обновления. Первый ответ имеет ту же форму для неизвестного, неподтверждённого и доступного адресов.
+- Запуск, повторная отправка и смена пароля требуют отсутствия действующей сессии. Действующая сессия даёт `409 PASSWORD_RECOVERY_SESSION_ACTIVE`. Получение статуса для такой сессии возвращает `pending: false`.
+- Неверный, отсутствующий, просроченный, использованный или исчерпавший лимит код даёт `400 PASSWORD_RECOVERY_CODE_INVALID`. Смена редакции согласия даёт `400 CONSENT_VERSION_INVALID`, неверное тело — `400 VALIDATION_ERROR`, ограничения на отправку — `429 REGISTRATION_RATE_LIMITED` с `Retry-After` в секундах. При выключенной отправке запуск и завершение дают `503 PASSWORD_RECOVERY_UNAVAILABLE`.
+- Завершение восстановления сохраняет идентификатор аккаунта, данные и согласия. Следующая сессия создаётся при обычном входе с новым паролем.
 
 ### Сессия и переходы на фронтенде
 

@@ -18,12 +18,28 @@ export class RegistrationMailer {
   });
 
   async sendCode(email: string, code: string): Promise<void> {
+    await this.send(
+      email,
+      "Код подтверждения Opros",
+      `Код подтверждения Opros: ${code}`,
+    );
+  }
+
+  async sendRecoveryCode(email: string, code: string): Promise<void> {
+    await this.send(
+      email,
+      "Восстановление пароля Opros",
+      `Код восстановления пароля Opros: ${code}`,
+    );
+  }
+
+  private async send(email: string, subject: string, message: string) {
     if (config.registration.mode === "fixture") return;
     await this.transport.sendMail({
       from: config.registration.smtpFrom,
       to: email,
-      subject: "Код подтверждения Opros",
-      text: `Код подтверждения Opros: ${code}\n\nКод действует 15 минут. Если вы не запрашивали код, просто удалите письмо.`,
+      subject,
+      text: `${message}\n\nКод действует 15 минут. Если вы не запрашивали код, просто удалите письмо.`,
     });
   }
 }

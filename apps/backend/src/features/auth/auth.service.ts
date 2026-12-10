@@ -68,7 +68,18 @@ export class AuthService {
     const passwordHash = account?.passwordHash ?? (await this.fallbackHash);
     const matches = await argon2.verify(passwordHash, input.password);
     if (!account || !matches) throw apiError(401, "INVALID_CREDENTIALS");
-    return newSession(this.db, { id: account.id, role: account.role });
+    return this.db.$transaction(async (tx) => {
+      const [current] = await tx.$queryRaw<
+        {
+          id: string;
+          role: SessionUser["role"];
+          passwordHash: string;
+        }[]
+      >`SELECT id, role, password_hash AS "passwordHash" FROM account WHERE id = ${account.id}::uuid FOR UPDATE`;
+      if (!current || current.passwordHash !== passwordHash)
+        throw apiError(401, "INVALID_CREDENTIALS");
+      return newSession(tx, { id: current.id, role: current.role });
+    });
   }
 
   async getUser(token?: string) {

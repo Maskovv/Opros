@@ -8,7 +8,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit {
   constructor() {
     if (!config.db.url) throw new Error("DATABASE_URL is required");
     super({
-      adapter: new PrismaPg({ connectionString: config.db.url }),
+      // The adapter normalizes timestamptz as UTC, so PostgreSQL must return UTC values.
+      adapter: new PrismaPg({
+        connectionString: config.db.url,
+        options: "-c timezone=UTC",
+      }),
     });
   }
 

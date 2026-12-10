@@ -37,6 +37,22 @@ model RegistrationQuota {
   @@map("registration_quota")
 }
 
+model PasswordRecoveryRequest {
+  id             String   @id
+  email          String   @unique
+  accountId      String?  @map("account_id") @db.Uuid
+  codeDigest     String?  @map("code_digest")
+  sentAt         DateTime @map("sent_at") @db.Timestamptz
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz
+  attempts       Int      @default(0)
+  consentVersion String   @map("consent_version")
+  account        Account? @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@index([accountId])
+  @@map("password_recovery_request")
+}
+
 model Account {
   id           String           @id @default(uuid()) @db.Uuid
   email        String           @unique
@@ -45,6 +61,7 @@ model Account {
   consents     AccountConsent[]
   sessions     Session[]
   emailVerification AccountEmailVerification?
+  passwordRecoveryRequests PasswordRecoveryRequest[]
 
   @@map("account")
 }

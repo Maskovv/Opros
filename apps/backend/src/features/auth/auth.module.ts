@@ -13,6 +13,13 @@ import {
 } from "./auth.controller";
 import { AuthService } from "./auth.service";
 import {
+  PasswordRecoveryController,
+  StartRecoveryHandler,
+  ResendRecoveryHandler,
+  CompleteRecoveryHandler,
+} from "./password-recovery.controller";
+import { PasswordRecoveryService } from "./password-recovery.service";
+import {
   CompleteRegistrationHandler,
   RegistrationController,
   ResendRegistrationHandler,
@@ -24,7 +31,11 @@ import { RegistrationService } from "./registration.service";
 @Global()
 @Module({
   imports: [CqrsModule],
-  controllers: [AuthController, RegistrationController],
+  controllers: [
+    AuthController,
+    RegistrationController,
+    PasswordRecoveryController,
+  ],
   providers: [
     AuthService,
     SessionGuard,
@@ -34,6 +45,10 @@ import { RegistrationService } from "./registration.service";
     LogoutHandler,
     RegistrationService,
     RegistrationMailer,
+    PasswordRecoveryService,
+    StartRecoveryHandler,
+    ResendRecoveryHandler,
+    CompleteRecoveryHandler,
     StartRegistrationHandler,
     ResendRegistrationHandler,
     CompleteRegistrationHandler,

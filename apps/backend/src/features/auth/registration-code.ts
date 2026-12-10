@@ -12,10 +12,32 @@ export function digestRegistrationCode(
   secret: string,
   requestId: string,
   code: string,
+  purpose: "code" | "password-recovery" = "code",
 ): string {
   return createHmac("sha256", secret)
-    .update(`code:${requestId}:${code}`)
+    .update(`${purpose}:${requestId}:${code}`)
     .digest("hex");
+}
+
+export function emailCodeKey(
+  header: string | undefined,
+  cookie: string,
+): string | undefined {
+  const keys = header
+    ?.split(";")
+    .map((part) => part.trim())
+    .filter((part) => part.startsWith(`${cookie}=`));
+  const key = keys?.length === 1 ? keys[0].slice(cookie.length + 1) : "";
+  return /^[\w-]{43}$/u.test(key) ? key : undefined;
+}
+
+export function emailCodeCookie(
+  cookie: string,
+  key: string,
+  path: string,
+  secure: boolean,
+) {
+  return `${cookie}=${key}; Path=${path}; Max-Age=${key ? REGISTRATION_CODE_MS / 1000 : 0}; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;
 }
 
 export function matchesRegistrationCode(

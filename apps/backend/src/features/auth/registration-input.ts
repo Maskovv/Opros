@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { REGISTRATION_CODE_MS } from "./registration-code";
+import { emailCodeCookie, emailCodeKey } from "./registration-code";
 import { registrationInput } from "./auth-input";
 
 const nextPath =
@@ -20,14 +20,9 @@ export type RegistrationComplete = z.infer<typeof registrationCompleteInput>;
 const cookie = "webtest_registration";
 
 export function registrationKey(header?: string): string | undefined {
-  const keys = header
-    ?.split(";")
-    .map((part) => part.trim())
-    .filter((part) => part.startsWith(`${cookie}=`));
-  const key = keys?.length === 1 ? keys[0].slice(cookie.length + 1) : "";
-  return /^[\w-]{43}$/u.test(key) ? key : undefined;
+  return emailCodeKey(header, cookie);
 }
 
 export function registrationCookie(key: string, secure: boolean) {
-  return `${cookie}=${key}; Path=/api/auth; Max-Age=${key ? REGISTRATION_CODE_MS / 1000 : 0}; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;
+  return emailCodeCookie(cookie, key, "/api/auth", secure);
 }
