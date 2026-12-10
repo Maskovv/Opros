@@ -22,7 +22,7 @@ export function authenticatedHome(role: Role, next: string | undefined) {
   return testReturnPath(next) ?? roleHome(role);
 }
 
-export function authPagePath(path: "/login" | "/register", next: string | undefined) {
+export function authPagePath(path: "/login" | "/register" | "/recover-password", next: string | undefined) {
   return next ? `${path}?${new URLSearchParams({ [TEST_RETURN_PARAM]: next })}` : path;
 }
 

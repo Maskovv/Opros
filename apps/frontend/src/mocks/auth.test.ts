@@ -51,3 +51,27 @@ it("rejects an occupied address before preparing a registration code", async () 
   })).rejects.toMatchObject({ status: 409, code: "EMAIL_ALREADY_EXISTS" });
   await expect(api.getRegistration()).resolves.toEqual({ pending: false, retryAfterSeconds: 0 });
 });
+
+it("recovers only an account with a new verified registration", async () => {
+  const api = createMockAuth(0);
+  const old = mockAccounts[1];
+  const data = { consent: true as const, consentVersion: MOCK_CONSENT_VERSION };
+  await api.startPasswordRecovery({ ...data, email: old.email });
+  await expect(api.completePasswordRecovery({ code: "004231", password: "newPass2026" }))
+    .rejects.toMatchObject({ code: "PASSWORD_RECOVERY_CODE_INVALID" });
+  await api.cancelPasswordRecovery();
+  await expect(api.login(old)).resolves.toMatchObject({ user: { id: old.id } });
+  await api.logout();
+
+  const email = "recovery@webtest.example";
+  await api.startRegistration({ ...data, email });
+  const { user } = await api.register({ password: "mockPass", code: MOCK_REGISTRATION_CODE });
+  await api.logout();
+  await api.startPasswordRecovery({ ...data, email });
+  await expect(api.completePasswordRecovery({ code: MOCK_REGISTRATION_CODE, password: "newPass2026" }))
+    .rejects.toMatchObject({ code: "PASSWORD_RECOVERY_CODE_INVALID" });
+  await api.completePasswordRecovery({ code: "004231", password: "newPass2026" });
+  await expect(api.me()).rejects.toMatchObject({ status: 401 });
+  await expect(api.login({ email, password: "mockPass" })).rejects.toMatchObject({ status: 401 });
+  await expect(api.login({ email, password: "newPass2026" })).resolves.toEqual({ user });
+});

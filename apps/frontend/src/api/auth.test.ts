@@ -41,3 +41,28 @@ it("distinguishes authentication failure from transport and malformed responses"
   await expect(api.me()).rejects.toMatchObject({ code: "NETWORK_ERROR" });
   await expect(api.me()).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
 });
+
+it("keeps recovery requests on their own endpoints and validates consent", async () => {
+  const fetcher = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ accepted: true }, { status: 202 }))
+    .mockResolvedValueOnce(Response.json({ pending: true, retryAfterSeconds: 30 }))
+    .mockResolvedValueOnce(Response.json({ accepted: true }, { status: 202 }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  const api = createAuthApi(fetcher);
+  const input = { email: credentials.email, consent: true as const, consentVersion: "test" };
+  await expect(api.startPasswordRecovery({ ...input, consentVersion: " " })).rejects.toThrow();
+  await api.startPasswordRecovery(input);
+  await expect(api.getPasswordRecovery()).resolves.toEqual({ pending: true, retryAfterSeconds: 30 });
+  await api.resendPasswordRecovery();
+  await api.cancelPasswordRecovery();
+  await api.completePasswordRecovery({ code: "004231", password: credentials.password });
+  expect(fetcher.mock.calls.map(([url, options]) => [url, options?.method])).toEqual([
+    ["/api/auth/password-recovery/start", "POST"],
+    ["/api/auth/password-recovery", "GET"],
+    ["/api/auth/password-recovery/resend", "POST"],
+    ["/api/auth/password-recovery", "DELETE"],
+    ["/api/auth/password-recovery/complete", "POST"],
+  ]);
+  expect(JSON.parse(String(fetcher.mock.calls[4][1]?.body))).toEqual({ code: "004231", password: credentials.password });
+});

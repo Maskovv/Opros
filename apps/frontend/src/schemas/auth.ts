@@ -27,6 +27,7 @@ export const registrationStatusSchema = z.strictObject({
   retryAfterSeconds: z.number().int().nonnegative(),
 });
 export const registrationAcceptedSchema = z.strictObject({ accepted: z.literal(true) });
+export const recoveryStartSchema = registrationStartSchema.omit({ next: true });
 
 export const sessionResponseSchema = z.object({
   user: z.object({

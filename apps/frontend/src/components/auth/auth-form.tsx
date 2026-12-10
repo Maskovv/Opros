@@ -66,5 +66,6 @@ function LoginFields({ next }: { next?: string }) {
       event.preventDefault();
       window.location.assign(alternate);
     }}>{authText.signUp}</Link>
+    <Link className="alternate" href={authPagePath("/recover-password", next)} prefetch={false}>{authText.forgotPassword}</Link>
   </section>;
 }
