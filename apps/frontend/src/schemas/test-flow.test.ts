@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { testSubmissionSchema, validateBlockAnswers } from "./test-flow";
+import { guestSubmissionSchema, testSubmissionSchema, validateBlockAnswers } from "./test-flow";
 import type { PublicTest, TestAnswer } from "../types/test-flow";
 
 const rating = { id: "d833a997-72ef-48da-b912-d8f268a48052", type: "rating", text: "Оценка", scale: 5 } as const;
@@ -8,6 +8,21 @@ const testData: PublicTest = {
   blocks: [{ id: "first", questions: [rating] }, { id: "second", questions: [rating] }],
 };
 const ratingAnswer: TestAnswer = { blockId: "first", questionId: rating.id, type: "rating", value: 5 };
+
+test("requires a single-choice value for manual progress", () => {
+  const options = [
+    { id: "c2dc89cb-9fef-45ef-b284-f5107c904f8d", label: "Очно" },
+    { id: "c2dc89cb-9fef-45ef-b284-f5107c904f8e", label: "Онлайн" },
+  ];
+  const singleChoice = { id: rating.id, text: rating.text, type: "single_choice" as const, options };
+  const run = { ...testData, blocks: [{ id: "first", questions: [singleChoice] }] };
+  const answer = { blockId: "first", questionId: rating.id, type: "single_choice" as const, value: options[0].id };
+  expect(validateBlockAnswers(run, "first", [])).toEqual([rating.id]);
+  expect(guestSubmissionSchema.parse({ reason: "manual", answers: [answer] }).answers).toEqual([answer]);
+  expect(validateBlockAnswers(run, "first", [answer])).toEqual([]);
+  expect(validateBlockAnswers(run, "first", [{ ...answer, value: rating.id }])).toEqual([rating.id]);
+  expect(guestSubmissionSchema.safeParse({ reason: "manual", answers: [{ ...answer, value: [answer.value] }] }).success).toBe(false);
+});
 
 test("keepsAnswersSeparateAcrossBlocks", () => {
   expect(validateBlockAnswers(testData, "first", [ratingAnswer])).toEqual([]);

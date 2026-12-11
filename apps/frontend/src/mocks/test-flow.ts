@@ -6,7 +6,7 @@ import { DEMO_TEST_SLUG } from "../config/test-flow";
 import { DEMO_RESULTS_ID } from "../config/results";
 import { testFlowText } from "../content/test-flow";
 import { createRespondentCode, isRespondentCode } from "../lib/respondent-code";
-import { aggregateQuestion, summarizeQuestion } from "../lib/result-distribution";
+import { aggregateQuestion, categoryKeys, summarizeQuestion } from "../lib/result-distribution";
 import { testResultsSchema } from "../schemas/results";
 import { guestSubmissionSchema, isValidTestAnswer, normalizeCloudWord, testSubmissionSchema, validateBlockAnswers } from "../schemas/test-flow";
 import type { TestBuilderApi } from "../types/test-builder";
@@ -163,8 +163,7 @@ export function createMockTestFlow(
         return testResultsSchema.parse({
           ...header, participationMode: "guest", status: "finished", submitted, showWordCloud: false, codes: [], words: [],
           blocks: run.test.blocks.map(({ id, questions }) => ({ id, questions: questions.map((question) => {
-            const choices = question.type === "rating"
-              ? Array.from({ length: question.scale }, (_, index) => String(index + 1)) : ["yes", "no"];
+            const choices = categoryKeys(question);
             const counts = choices.map((choice) => totals?.counts.get(`${id}/${question.id}/${choice}`) ?? 0);
             return summarizeQuestion(question, counts, submitted - counts.reduce((sum, count) => sum + count, 0));
           }) })),

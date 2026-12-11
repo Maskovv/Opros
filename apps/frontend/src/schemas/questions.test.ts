@@ -29,3 +29,14 @@ it("distinguishes ready items from source fragments and validates confirmation s
   expect(importQuestionsConfirmationSchema.safeParse({ questions: [] }).success).toBe(false);
   expect(importQuestionsConfirmationSchema.safeParse({ questions: Array.from({ length: 101 }, () => open) }).success).toBe(false);
 });
+it("validates single-choice labels", () => {
+  const options = [
+    { id: "c2dc89cb-9fef-45ef-b284-f5107c904f8d", label: "Очно" },
+    { id: "c2dc89cb-9fef-45ef-b284-f5107c904f8e", label: "  По   видеосвязи " },
+  ];
+  const draft = { type: "single_choice", text: "Как удобнее?", options };
+  expect(questionDraftSchema.parse(draft)).toMatchObject({ options: [
+    options[0], { ...options[1], label: "По видеосвязи" },
+  ] });
+  expect(questionDraftSchema.safeParse({ ...draft, options: [options[0], { ...options[1], label: "  ОЧНО " }] }).success).toBe(false);
+});

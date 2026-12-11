@@ -13,7 +13,8 @@ export function supportsGuestQuestions({ showWordCloud, blocks }: {
   blocks: { questions: z.infer<typeof questionSchema>[] }[];
 }) {
   return !showWordCloud && blocks.every(({ questions }) => questions.every((question) =>
-    question.type === "rating" || (question.type === "yes_no" && !question.allowOther && !question.allowExplanation)));
+    question.type === "rating" || question.type === "single_choice"
+    || (question.type === "yes_no" && !question.allowOther && !question.allowExplanation)));
 }
 
 const blockSchema = z.strictObject({

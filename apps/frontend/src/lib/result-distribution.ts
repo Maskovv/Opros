@@ -14,14 +14,21 @@ export function roundDistribution(counts: readonly number[]): number[] {
   return percentages;
 }
 
-function categoryKeys(question: Question): readonly string[] {
+export function categoryKeys(question: Question): readonly string[] {
   if (question.type === "open") return ["answered", "skipped"];
   if (question.type === "rating") return Array.from({ length: question.scale }, (_, index) => String(index + 1));
+  if (question.type === "single_choice") return question.options.map(({ id }) => id);
   return question.allowOther ? ["yes", "no", "other"] : ["yes", "no"];
 }
 
 export function summarizeQuestion(question: Question, counts: readonly number[], skipped: number): QuestionResult {
   const percentages = roundDistribution(counts);
+  if (question.type === "single_choice") return {
+    id: question.id, text: question.text, skipped, type: question.type,
+    categories: question.options.map(({ id: key, label }, index) => ({
+      key, label, count: counts[index], percent: percentages[index],
+    })),
+  };
   const categories = categoryKeys(question).map((key, index) => ({
     key, count: counts[index], percent: percentages[index],
   }));
