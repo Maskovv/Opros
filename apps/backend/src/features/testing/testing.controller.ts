@@ -23,6 +23,8 @@ import {
 import { SESSION_COOKIE } from "../auth/auth-input";
 import type { Response } from "express";
 import { config } from "../../config/app.config";
+import { validate } from "../../common/api-error";
+import { questionListInput } from "../questions/questions-input";
 import { guestCookie, guestToken } from "./guest-testing-cookie";
 import {
   assertGuestAttemptBody,
@@ -37,6 +39,10 @@ import {
   parseSubmission,
 } from "./testing-domain";
 import { TestingCommand, TestingQuery } from "./testing.handlers";
+
+const openAnswersPage = questionListInput
+  .pick({ page: true, pageSize: true })
+  .strict();
 
 @ApiTags("admin tests")
 @ApiCookieAuth(SESSION_COOKIE)
@@ -88,6 +94,27 @@ export class AdminTestsController {
   @Get(":id/results")
   results(@Param("id") id: string) {
     return this.queries.execute(new TestingQuery({ kind: "results", id }));
+  }
+
+  @Get(":id/runs/:runId/blocks/:blockId/questions/:questionId/open-answers")
+  @Header("Cache-Control", "no-store")
+  guestOpenAnswers(
+    @Param("id") id: string,
+    @Param("runId") runId: string,
+    @Param("blockId") blockId: string,
+    @Param("questionId") questionId: string,
+    @Query() query: unknown,
+  ) {
+    return this.queries.execute(
+      new TestingQuery({
+        kind: "guest-open-answers",
+        id,
+        runId,
+        blockId,
+        questionId,
+        ...validate(openAnswersPage, query),
+      }),
+    );
   }
 }
 

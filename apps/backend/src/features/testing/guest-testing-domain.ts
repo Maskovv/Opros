@@ -3,12 +3,23 @@ import { apiError } from "../../common/api-error";
 import { HOST_FINISH_GRACE_SECONDS, MAX_TEST_ANSWERS } from "./testing-domain";
 
 export const GUEST_RECEIPT_MS = 60 * 60 * 1000;
+const MAX_GUEST_OPEN_ANSWER_LENGTH = 2000;
 const reference = { blockId: z.uuid(), questionId: z.uuid() };
 const submission = z.strictObject({
   reason: z.enum(["manual", "expired", "host_finish"]),
   answers: z
     .array(
       z.discriminatedUnion("type", [
+        z.strictObject({
+          ...reference,
+          type: z.literal("open"),
+          value: z
+            .string()
+            .trim()
+            .min(1)
+            .max(MAX_GUEST_OPEN_ANSWER_LENGTH)
+            .refine((value) => !value.includes("\0")),
+        }),
         z.strictObject({
           ...reference,
           type: z.literal("single_choice"),

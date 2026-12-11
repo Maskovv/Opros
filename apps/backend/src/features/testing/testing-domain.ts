@@ -91,6 +91,7 @@ const draftSchema = z
             (question) =>
               question.type === "rating" ||
               question.type === "single_choice" ||
+              question.type === "open" ||
               (question.type === "yes_no" &&
                 !question.allowOther &&
                 !question.allowExplanation),

@@ -69,6 +69,15 @@ type TestRead =
   | { kind: "guest-run"; slug: string; after?: string }
   | { kind: "run"; slug: string; forHost: boolean }
   | { kind: "results"; id: string }
+  | {
+      kind: "guest-open-answers";
+      id: string;
+      runId: string;
+      blockId: string;
+      questionId: string;
+      page: number;
+      pageSize: number;
+    }
   | { kind: "recent" }
   | { kind: "respondent"; code: string }
   | { kind: "dashboard"; accountId: string };
@@ -97,6 +106,8 @@ export class TestingQueryHandler {
         return this.tests.getRun(operation.slug, operation.forHost);
       case "results":
         return this.tests.results(operation.id);
+      case "guest-open-answers":
+        return this.tests.guestOpenAnswers(operation, operation);
       case "recent":
         return this.tests.recentRespondents();
       case "respondent":

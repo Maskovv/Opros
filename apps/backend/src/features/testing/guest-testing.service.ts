@@ -132,14 +132,29 @@ export class GuestTestingService implements OnModuleInit, OnModuleDestroy {
         run.finish_requested_at?.getTime(),
       );
       assertSubmissionAnswers(run.snapshot.blocks, answers, reason);
+      const openAnswers = answers.filter(({ type }) => type === "open");
+      const countedAnswers = answers.map(
+        ({ blockId, questionId, type, value }) => ({
+          blockId,
+          questionId,
+          choice: type === "open" ? "answered" : String(value),
+        }),
+      );
+      if (openAnswers.length) {
+        await db.$executeRaw`
+          INSERT INTO test_guest_open_answers (run_id, block_id, question_id, text)
+          SELECT ${id}::uuid, item."blockId", item."questionId", item.value
+          FROM jsonb_to_recordset(${JSON.stringify(openAnswers)}::jsonb) AS item("blockId" uuid, "questionId" uuid, value text)
+        `;
+      }
       await db.$executeRaw`
         INSERT INTO test_guest_totals (run_id, submitted) VALUES (${id}::uuid, 1)
         ON CONFLICT (run_id) DO UPDATE SET submitted = test_guest_totals.submitted + 1
       `;
       await db.$executeRaw`
         INSERT INTO test_guest_counts (run_id, block_id, question_id, choice, count)
-        SELECT ${id}::uuid, item."blockId", item."questionId", item.value, 1
-        FROM jsonb_to_recordset(${JSON.stringify(answers)}::jsonb) AS item("blockId" uuid, "questionId" uuid, value text)
+        SELECT ${id}::uuid, item."blockId", item."questionId", item.choice, 1
+        FROM jsonb_to_recordset(${JSON.stringify(countedAnswers)}::jsonb) AS item("blockId" uuid, "questionId" uuid, choice text)
         ON CONFLICT (run_id, block_id, question_id, choice)
         DO UPDATE SET count = test_guest_counts.count + 1
       `;
