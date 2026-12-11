@@ -4,10 +4,10 @@ export function getRemainingSeconds(deadlineMs: number, nowMs: number): number {
   return Math.max(0, Math.ceil((deadlineMs - nowMs) / 1000));
 }
 
-export function createAttemptSubmission(submit: (input: TestSubmission) => Promise<void>) {
-  let snapshot: TestSubmission | undefined;
+export function createAttemptSubmission<T extends Pick<TestSubmission, "reason">>(submit: (input: T) => Promise<void>) {
+  let snapshot: T | undefined;
   let request: Promise<void> | undefined;
-  return (input: TestSubmission) => {
+  return (input: T) => {
     const payload = snapshot ??= structuredClone(input);
     if (request) return request;
     if (input.reason !== "manual") payload.reason = input.reason;

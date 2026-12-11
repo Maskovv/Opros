@@ -21,6 +21,7 @@ export function TestReceipt() {
 
 function ReceiptContent() {
   const received = useSyncExternalStore(subscribe, hasReceipt, getServerReceipt);
+  if (received && testFlowApi.hasGuestReceipt()) return <section className="panel"><h1>{text.thanks}</h1></section>;
   return received ? <TestCompletion /> : <section className="panel"><h1>{text.receiptMissing}</h1></section>;
 }
 

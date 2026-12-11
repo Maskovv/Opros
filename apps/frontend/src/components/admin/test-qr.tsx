@@ -140,11 +140,13 @@ function Presentation({ api, slug, title, headingId, origin, demo, close }: {
     const interval = window.setInterval(() => setNow(Date.now()), 250);
     return () => window.clearInterval(interval);
   }, []);
-  const seconds = run.data ? getRemainingSeconds(run.data.submissionClosesAtMs ?? run.data.deadlineMs, now) : 0;
+  const guestGrace = !!run.data && run.data.test.participationMode === "guest" && now >= run.data.deadlineMs;
+  const seconds = run.data ? getRemainingSeconds(run.data.submissionClosesAtMs
+    ?? (run.data.deadlineMs + (guestGrace ? TEST_FINISH_GRACE_SECONDS * 1000 : 0)), now) : 0;
   const runId = run.data?.id;
   if (seconds > 0 && runId !== presentedRunId) setPresentedRunId(runId);
   const ended = seconds === 0 && runId !== undefined && runId === presentedRunId;
-  const receiving = run.data?.finishRequestedAtMs !== undefined && seconds > 0;
+  const receiving = (run.data?.finishRequestedAtMs !== undefined || guestGrace) && seconds > 0;
   const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   const href = testEntryPath(slug, seconds === 0 ? runId : undefined);
   const canShowQr = !ended && !run.isPending && (!run.isError || Boolean(run.data));

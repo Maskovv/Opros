@@ -17,7 +17,7 @@ export const questionResultSchema = z.discriminatedUnion("type", [
 
 export const wordFrequencySchema = z.strictObject({ word: text, count: z.int().positive() });
 
-const header = { id: text, title: text, demo: z.boolean() };
+const header = { id: text, title: text, demo: z.boolean(), participationMode: z.enum(["account", "guest"]).optional() };
 export const testResultsSchema = z.discriminatedUnion("status", [
   z.strictObject({ ...header, status: z.literal("not_started") }),
   z.strictObject({ ...header, status: z.literal("running"), deadlineMs: z.int().positive() }),

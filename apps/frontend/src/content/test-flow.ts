@@ -1,6 +1,10 @@
 const choices = { yes: "Да", no: "Нет", other: "Другое" } as const;
 
 export const testFlowText = {
+  guestNickname: "Ник по желанию",
+  guestNoNickname: "Без ника",
+  guestNicknames: ["Сокол", "Маяк", "Комета", "Волна"],
+  guestWaiting: "Вопросы откроются, когда ведущий начнёт тест.",
   title: "Прохождение теста",
   demoTitle: "Обратная связь о встрече",
   unavailable: "Тест по этой ссылке недоступен.",

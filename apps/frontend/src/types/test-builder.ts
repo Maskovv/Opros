@@ -1,9 +1,9 @@
 import type { z } from "zod";
 import type { savedTestSchema, testDraftSchema } from "../schemas/test-builder";
 
-export type TestDraft = z.infer<typeof testDraftSchema>;
+export type TestDraft = z.input<typeof testDraftSchema>;
 export type TestBlock = TestDraft["blocks"][number];
-export type SavedTest = z.infer<typeof savedTestSchema>;
+export type SavedTest = z.input<typeof savedTestSchema>;
 
 export interface TestBuilderApi {
   list(): Promise<SavedTest[]>;

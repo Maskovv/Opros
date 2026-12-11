@@ -7,6 +7,17 @@ const block = {
 };
 const draft = { title: "Проверка опроса", durationMinutes: 5, showWordCloud: true, blocks: [block] };
 
+test("guest mode accepts closed questions and account mode preserves historical drafts", () => {
+  expect(testDraftSchema.parse(draft).participationMode).toBe("account");
+  const guest = { ...draft, showWordCloud: false, participationMode: "guest" };
+  expect(testDraftSchema.safeParse(guest).success).toBe(false);
+  expect(testDraftSchema.safeParse({
+    ...guest, blocks: [{ ...block, questions: [
+      { ...block.questions[0], type: "yes_no", allowExplanation: false, allowOther: false },
+    ] }],
+  }).success).toBe(true);
+});
+
 test("accepts only whole test durations from one to fifteen minutes", () => {
   for (const duration of [1, 5, 10, 15]) expect(testDurationSchema.parse(duration)).toBe(duration);
   for (const duration of [0, 1.5, 16]) expect(testDurationSchema.safeParse(duration).success).toBe(false);
