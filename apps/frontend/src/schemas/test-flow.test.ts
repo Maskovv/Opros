@@ -6,7 +6,8 @@ test("guest open answers keep line breaks and reject blank or oversized text", (
   const answer = { blockId: "block", questionId: "question", type: "open", value: "  Живой пример\nи разбор  " };
   const payload = { reason: "manual", answers: [answer] };
   expect(guestSubmissionSchema.parse(payload).answers).toEqual([{ ...answer, value: "Живой пример\nи разбор" }]);
-  for (const value of ["   ", "я".repeat(2001)]) {
+  expect(guestSubmissionSchema.safeParse({ ...payload, answers: [{ ...answer, value: "я".repeat(100) }] }).success).toBe(true);
+  for (const value of ["   ", "я".repeat(101), "текст\ud800"]) {
     expect(guestSubmissionSchema.safeParse({ ...payload, answers: [{ ...answer, value }] }).success).toBe(false);
   }
 });

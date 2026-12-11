@@ -360,7 +360,7 @@ function QuestionField({ question, blockId, answer, invalid, guest, change }: {
   return <fieldset className="test-flow-question field" data-question={question.id} aria-describedby={error}>
     <legend>{question.text}</legend>
     {question.type === "open" && <>
-      {openHint && <p id={openHint} className="support">{text.guestOpenHint}</p>}
+      {openHint && <p id={openHint} className="support">{text.guestOpenHint(MAX_GUEST_OPEN_ANSWER_LENGTH)}</p>}
       <textarea aria-label={question.text} aria-invalid={invalid}
         aria-describedby={[openHint, error].filter(Boolean).join(" ") || undefined}
         maxLength={guest ? MAX_GUEST_OPEN_ANSWER_LENGTH : undefined}

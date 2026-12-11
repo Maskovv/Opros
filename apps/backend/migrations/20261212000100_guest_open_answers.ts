@@ -7,7 +7,7 @@ export function up(pgm: MigrationBuilder) {
       run_id uuid NOT NULL REFERENCES test_runs(id) ON DELETE CASCADE,
       block_id uuid NOT NULL,
       question_id uuid NOT NULL,
-      text text NOT NULL CHECK (char_length(text) BETWEEN 1 AND 2000)
+      text text NOT NULL CHECK (char_length(text) BETWEEN 1 AND 100)
     );
     CREATE INDEX test_guest_open_answers_question
       ON test_guest_open_answers(run_id, block_id, question_id, id);

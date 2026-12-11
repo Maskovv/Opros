@@ -39,8 +39,8 @@ test("guest open answers stay in the completed admin report and out of the prese
     for (const [index, phone] of participants.entries()) {
       const field = phone.getByRole("textbox", { name: question });
       await expect(field).toBeVisible();
-      await expect(field).toHaveAccessibleDescription("Не указывайте имена, контакты и другие личные данные.");
-      await expect(field).toHaveAttribute("maxlength", "2000");
+      await expect(field).toHaveAccessibleDescription("До 100 символов. Не указывайте имена, контакты и другие личные данные.");
+      await expect(field).toHaveAttribute("maxlength", "100");
       await field.fill(answers[index]);
       expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
     }

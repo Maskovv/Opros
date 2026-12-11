@@ -28,7 +28,7 @@ void test("guest submission rejects contact fields and free text attached to clo
     );
 });
 
-void test("guest submission accepts only nonblank open answers up to 2000 characters", () => {
+void test("guest submission accepts only well-formed nonblank open answers up to 100 characters", () => {
   const answer = {
     blockId: "c2dc89cb-9fef-45ef-b284-f5107c904f8b",
     questionId: "c2dc89cb-9fef-45ef-b284-f5107c904f8c",
@@ -40,7 +40,8 @@ void test("guest submission accepts only nonblank open answers up to 2000 charac
   assert.deepEqual(parse(answer.value).answers, [
     { ...answer, value: "Тема занятия\nи примеры" },
   ]);
-  assert.doesNotThrow(() => parse("я".repeat(2000)));
-  for (const invalid of ["  ", "я".repeat(2001), "строка\0"])
+  assert.doesNotThrow(() => parse("я".repeat(100)));
+  assert.doesNotThrow(() => parse("Текст 🎉"));
+  for (const invalid of ["  ", "я".repeat(101), "строка\0", "строка\ud800"])
     assert.throws(() => parse(invalid));
 });

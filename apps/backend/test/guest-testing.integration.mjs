@@ -158,3 +158,30 @@ test("guest open texts are saved once per attempt and appear only in the complet
   assert.notEqual(next.body.id, run.id);
   assert.equal((await request(adminPath, 200, { cookie: admin })).body.total, 2);
 });
+
+test("the guest submission route accepts all 50 open answers at the text limit", {
+  skip: !origin || !database || !adminEmail || !adminPassword || !version,
+}, async () => {
+  const { cookie: admin } = await request("/auth/login", 200, { body: { email: adminEmail, password: adminPassword } });
+  const blocks = Array.from({ length: 10 }, () => ({
+    id: randomUUID(),
+    questions: Array.from({ length: 5 }, () => ({ id: randomUUID(), type: "open", text: "Ответ" })),
+  }));
+  const { body: { id } } = await request("/admin/tests", 201, { cookie: admin, body: {
+    title: "Тест длинных ответов", durationMinutes: 5, showWordCloud: false, participationMode: "guest", blocks,
+  } });
+  const { body: run } = await request(`/admin/tests/${id}/runs`, 201, { cookie: admin, body: {} });
+  const path = `/tests/guest/runs/${run.id}`;
+  const { cookie } = await request(`${path}/attempt`, 201, { body: {} });
+  // JSON encodes each of these characters as six bytes.
+  const value = "\u001f".repeat(100);
+  const answers = blocks.flatMap(({ id: blockId, questions }) =>
+    questions.map(({ id: questionId }) => ({ blockId, questionId, type: "open", value })));
+  const body = { reason: "manual", answers };
+  const size = Buffer.byteLength(JSON.stringify(body));
+  assert.ok(size > 30_000 && size < 100 * 1024);
+  await request(`${path}/submission`, 400, { cookie, body: {
+    ...body, answers: [{ ...answers[0], value: "Текст\ud800" }, ...answers.slice(1)],
+  } });
+  await request(`${path}/submission`, 204, { cookie, body });
+});

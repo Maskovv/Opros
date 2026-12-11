@@ -69,7 +69,7 @@ export const guestSubmissionSchema = z.strictObject({
   reason: z.enum(["manual", "expired", "host_finish"]),
   answers: z.array(z.discriminatedUnion("type", [
     z.strictObject({ ...key, type: z.literal("open"),
-      value: text.max(MAX_GUEST_OPEN_ANSWER_LENGTH).refine((value) => !value.includes("\0")) }),
+      value: text.max(MAX_GUEST_OPEN_ANSWER_LENGTH).refine((value) => !value.includes("\0") && !/[\uD800-\uDFFF]/u.test(value)) }),
     singleChoiceAnswer,
     z.strictObject({ ...key, type: z.literal("yes_no"), value: z.enum(["yes", "no"]) }),
     z.strictObject({ ...key, type: z.literal("rating"), value: z.int().min(1).max(Math.max(...RATING_SCALE_VALUES)) }),
