@@ -31,7 +31,8 @@ jobs:
           "${dc[@]}" exec -T postgres pg_restore --exit-on-error -U webtest -d upgrade_copy < "$RUNNER_TEMP/legacy.dump"
           export DATABASE_URL=${DATABASE_URL%/*}/upgrade_copy
           "${dc[@]}" up -d --no-build backend frontend
-          "${dc[@]}" wait migrate
+          migration_id=$("${dc[@]}" ps -aq migrate)
+          test "$(docker inspect --format '{{.State.ExitCode}}' "$migration_id")" = 0
           "${dc[@]}" run --rm --no-deps migrate
           test "$(pg -d upgrade_copy -Atc "SELECT count(*) FROM test_definitions WHERE draft->>'title' = 'legacy fixture'")" = 1
           test "$(pg -d upgrade_copy -Atc "SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename IN ('test_guest_attempts','test_guest_totals','test_guest_counts')")" = 3
@@ -39,4 +40,5 @@ jobs:
           test "$("${dc[@]}" exec -T backend printenv REGISTRATION_MAIL_MODE)" = disabled
           curl --retry 20 --retry-connrefused --retry-all-errors --retry-delay 2 -fsS http://127.0.0.1:3001/login -o /dev/null
           "${dc[@]}" exec -T backend node -e 'fetch("http://127.0.0.1:3000").then(r=>{if(!r.ok)process.exit(1)})'
+
 
