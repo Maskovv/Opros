@@ -1,7 +1,7 @@
 import { parseBody } from "../api/admin-request";
 import { ApiError } from "../api/client";
 import { MOCK_CONSENT_VERSION } from "../config/auth";
-import { DEFAULT_TEST_DURATION_MINUTES, TEST_FINISH_GRACE_SECONDS } from "../config/limits";
+import { DEFAULT_ADMIN_PAGE_SIZE, DEFAULT_TEST_DURATION_MINUTES, TEST_FINISH_GRACE_SECONDS } from "../config/limits";
 import { DEMO_TEST_SLUG } from "../config/test-flow";
 import { DEMO_RESULTS_ID } from "../config/results";
 import { testFlowText } from "../content/test-flow";
@@ -41,8 +41,10 @@ export function createMockTestFlow(
     submitted?: Pick<TestSubmission, "answers" | "words"> }>();
   const responses = new Map<string, RespondentResult & { runId: string; words?: string[] }>();
   const latestRuns = new Map<string, TestRun>();
+  const guestRuns = new Map<string, TestRun>();
   const guestAttempts = new Map<string, boolean>();
   const guestTotals = new Map<string, { submitted: number; counts: Map<string, number> }>();
+  const guestTexts = new Map<string, { id: string; text: string }[]>();
   let lastReceipt: "account" | "guest" | null = null;
 
   async function requireSession() {
@@ -127,7 +129,14 @@ export function createMockTestFlow(
       const totals = guestTotals.get(id) ?? { submitted: 0, counts: new Map<string, number>() };
       totals.submitted++;
       for (const answer of payload.answers) {
-        const key = `${answer.blockId}/${answer.questionId}/${answer.value}`;
+        const questionKey = `${answer.blockId}/${answer.questionId}`;
+        const key = `${questionKey}/${answer.type === "open" ? "answered" : answer.value}`;
+        if (answer.type === "open") {
+          const textKey = `${id}/${questionKey}`;
+          const items = guestTexts.get(textKey) ?? [];
+          items.push({ id: createId(), text: answer.value });
+          guestTexts.set(textKey, items);
+        }
         totals.counts.set(key, (totals.counts.get(key) ?? 0) + 1);
       }
       guestTotals.set(id, totals);
@@ -161,11 +170,13 @@ export function createMockTestFlow(
         const totals = guestTotals.get(run.id);
         const submitted = totals?.submitted ?? 0;
         return testResultsSchema.parse({
-          ...header, participationMode: "guest", status: "finished", submitted, showWordCloud: false, codes: [], words: [],
+          ...header, participationMode: "guest", status: "finished", runId: run.id, submitted, showWordCloud: false, codes: [], words: [],
           blocks: run.test.blocks.map(({ id, questions }) => ({ id, questions: questions.map((question) => {
             const choices = categoryKeys(question);
             const counts = choices.map((choice) => totals?.counts.get(`${id}/${question.id}/${choice}`) ?? 0);
-            return summarizeQuestion(question, counts, submitted - counts.reduce((sum, count) => sum + count, 0));
+            const skipped = submitted - counts.reduce((sum, count) => sum + count, 0);
+            if (question.type === "open") counts[1] = skipped;
+            return summarizeQuestion(question, counts, skipped);
           }) })),
         });
       }
@@ -189,6 +200,21 @@ export function createMockTestFlow(
         codes: submitted.map(({ code }) => code),
       });
     },
+    async getGuestOpenAnswers({ id, runId, blockId, questionId, page }) {
+      await requireAdmin();
+      const run = guestRuns.get(runId);
+      const question = run?.test.blocks.find((block) => block.id === blockId)?.questions.find((item) => item.id === questionId);
+      if (run?.slug !== id || question?.type !== "open") throw new ApiError("TEST_NOT_FOUND", 404);
+      if (Date.now() < (run.submissionClosesAtMs ?? run.deadlineMs + TEST_FINISH_GRACE_SECONDS * 1000))
+        throw new ApiError("TEST_RESULTS_PENDING", 409);
+      if (!Number.isSafeInteger(page) || page < 1) throw new ApiError("VALIDATION_ERROR", 400);
+      const pageSize = DEFAULT_ADMIN_PAGE_SIZE;
+      const records = guestTexts.get(`${runId}/${blockId}/${questionId}`) ?? [];
+      const start = (page - 1) * pageSize;
+      const items = [...records].sort((a, b) => a.id.localeCompare(b.id))
+        .slice(start, start + pageSize).map(({ text }) => ({ text }));
+      return { items, total: records.length, page, pageSize };
+    },
     async startRun(slug) {
       await requireAdmin();
       const snapshot = await readTest(slug);
@@ -199,6 +225,7 @@ export function createMockTestFlow(
       const run = { id: createId(), slug, startedAtMs: now,
         deadlineMs: now + snapshot.test.durationMinutes * 60_000, ...snapshot };
       latestRuns.set(slug, run);
+      if (run.test.participationMode === "guest") guestRuns.set(run.id, run);
       return structuredClone(run);
     },
     async finishRun(slug, runId) {

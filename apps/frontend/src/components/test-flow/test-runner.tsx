@@ -8,7 +8,7 @@ import { testFlowApi } from "../../api/test-flow";
 import { ApiError } from "../../api/client";
 import { MOCK_CONSENT_VERSION, useAuthMocks } from "../../config/auth";
 import { legalDocumentPath } from "../../config/legal-navigation";
-import { MAX_WORD_CLOUD_WORD_LENGTH, MAX_WORD_CLOUD_WORDS } from "../../config/limits";
+import { MAX_GUEST_OPEN_ANSWER_LENGTH, MAX_WORD_CLOUD_WORD_LENGTH, MAX_WORD_CLOUD_WORDS } from "../../config/limits";
 import { isTestRunId, PREVIOUS_TEST_RUN_PARAM, PUBLIC_TEST_PATH, TEST_RECEIPT_PATH, testEntryPath } from "../../config/test-flow";
 import { legal } from "../../content/legal";
 import { testFlowText as text } from "../../content/test-flow";
@@ -311,7 +311,7 @@ function TestAttempt({ api, run: snapshot, account, guestNickname, backHref }: {
       <fieldset className="test-flow-fields" disabled={status !== "idle" || remaining === 0 || finishing}>
         {block?.questions.map((question) => <QuestionField key={question.id} question={question} blockId={block.id}
           answer={answers.find((answer) => answer.blockId === block.id && answer.questionId === question.id)}
-          invalid={invalid.includes(question.id)} change={update} />)}
+          invalid={invalid.includes(question.id)} guest={!account} change={update} />)}
         {wordQuestion && <fieldset className="field" aria-describedby="word-cloud-hint">
           <legend>{wordQuestion.prompt}</legend>
           <p className="support" id="word-cloud-hint">{text.wordHint(MAX_WORD_CLOUD_WORDS, MAX_WORD_CLOUD_WORD_LENGTH)} {text.wordVisibility}</p>
@@ -346,8 +346,8 @@ function TestAttempt({ api, run: snapshot, account, guestNickname, backHref }: {
   </section>;
 }
 
-function QuestionField({ question, blockId, answer, invalid, change }: {
-  question: Question; blockId: string; answer?: TestAnswer; invalid: boolean; change: (answer: TestAnswer) => void;
+function QuestionField({ question, blockId, answer, invalid, guest, change }: {
+  question: Question; blockId: string; answer?: TestAnswer; invalid: boolean; guest: boolean; change: (answer: TestAnswer) => void;
 }) {
   const id = `${blockId}-${question.id}`;
   const base = { blockId, questionId: question.id };
@@ -355,12 +355,18 @@ function QuestionField({ question, blockId, answer, invalid, change }: {
   const choice = answer?.type === "yes_no" ? answer : undefined;
   const score = answer?.type === "rating" ? answer.value : 0;
   const missingOther = invalid && choice?.value === "other" && !choice.other?.trim();
+  const openHint = guest && question.type === "open" ? `${id}-hint` : undefined;
 
   return <fieldset className="test-flow-question field" data-question={question.id} aria-describedby={error}>
     <legend>{question.text}</legend>
-    {question.type === "open" && <textarea aria-label={question.text} aria-invalid={invalid} aria-describedby={error}
-      value={answer?.type === "open" ? answer.value : ""}
-      onChange={(event) => change({ ...base, type: "open", value: event.target.value })} />}
+    {question.type === "open" && <>
+      {openHint && <p id={openHint} className="support">{text.guestOpenHint}</p>}
+      <textarea aria-label={question.text} aria-invalid={invalid}
+        aria-describedby={[openHint, error].filter(Boolean).join(" ") || undefined}
+        maxLength={guest ? MAX_GUEST_OPEN_ANSWER_LENGTH : undefined}
+        value={answer?.type === "open" ? answer.value : ""}
+        onChange={(event) => change({ ...base, type: "open", value: event.target.value })} />
+    </>}
     {question.type === "single_choice" && <div className="test-flow-options">
       {question.options.map(({ id: value, label }) => <label key={value} className="test-flow-option">
         <input type="radio" name={id} value={value}

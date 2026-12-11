@@ -9,6 +9,15 @@ import type { TestFlowApi, TestSubmission } from "../types/test-flow";
 import type { Role } from "../types/auth";
 import { createTestFlowApi } from "./test-flow";
 
+test("loads guest text from the admin-only route for the specific run and question", async () => {
+  const result = { items: [{ text: "Разбор примеров" }], total: 1, page: 2, pageSize: 20 };
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json(result));
+  const api = createTestFlowApi(fetcher);
+  await expect(api.getGuestOpenAnswers({ id: "test", runId: "run", blockId: "block", questionId: "question", page: 2 }))
+    .resolves.toEqual(result);
+  expect(fetcher.mock.calls[0]?.[0]).toBe("/api/admin/tests/test/runs/run/blocks/block/questions/question/open-answers?page=2");
+});
+
 test("guest submissions send answers through their own route without account or consent data", async () => {
   const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
   const api = createTestFlowApi(fetcher);
