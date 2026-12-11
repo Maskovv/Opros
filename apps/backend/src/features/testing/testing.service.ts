@@ -16,11 +16,11 @@ import {
   respondentCodePattern,
   parseDraft,
   presentQuestionTotals,
+  questionCategoryKeys,
   uuidPattern,
   wordFrequencies,
 } from "./testing-domain";
 import {
-  closedChoices,
   GUEST_RECEIPT_MS,
   guestSubmissionCloses,
 } from "./guest-testing-domain";
@@ -502,7 +502,7 @@ export class TestingService {
         questions: questions.map((question) => {
           if (question.type === "open")
             throw apiError(409, "TEST_ACCESS_MODE_MISMATCH");
-          const choices = closedChoices(question);
+          const choices = questionCategoryKeys(question);
           const totals = choices.map(
             (choice) => counts.get(`${id}/${question.id}/${choice}`) ?? 0,
           );

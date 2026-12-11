@@ -1,10 +1,6 @@
 import { z } from "zod";
 import { apiError } from "../../common/api-error";
-import {
-  HOST_FINISH_GRACE_SECONDS,
-  MAX_TEST_ANSWERS,
-  type Question,
-} from "./testing-domain";
+import { HOST_FINISH_GRACE_SECONDS, MAX_TEST_ANSWERS } from "./testing-domain";
 
 export const GUEST_RECEIPT_MS = 60 * 60 * 1000;
 const reference = { blockId: z.uuid(), questionId: z.uuid() };
@@ -13,6 +9,11 @@ const submission = z.strictObject({
   answers: z
     .array(
       z.discriminatedUnion("type", [
+        z.strictObject({
+          ...reference,
+          type: z.literal("single_choice"),
+          value: z.uuid().transform((value) => value.toLowerCase()),
+        }),
         z.strictObject({
           ...reference,
           type: z.literal("yes_no"),
@@ -66,10 +67,4 @@ export function assertGuestTiming(
     received >= guestSubmissionCloses(deadline, finishedAt)
   )
     throw apiError(409, "TEST_TIME_CONFLICT");
-}
-
-export function closedChoices(question: Exclude<Question, { type: "open" }>) {
-  return question.type === "rating"
-    ? Array.from({ length: question.scale }, (_, index) => String(index + 1))
-    : ["yes", "no"];
 }

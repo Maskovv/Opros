@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { parseGuestSubmission } from "./guest-testing-domain";
 import {
   aggregateQuestion,
   assertSubmissionAnswers,
@@ -38,6 +39,107 @@ void test("a historic response with repeated words contributes once per word", (
 
 const blockId = "c2dc89cb-9fef-45ef-b284-f5107c904f8b";
 const questionId = "c2dc89cb-9fef-45ef-b284-f5107c904f8c";
+const options = [
+  { id: "c2dc89cb-9fef-45ef-b284-f5107c904f8d", label: "Очно" },
+  { id: "c2dc89cb-9fef-45ef-b284-f5107c904f8e", label: "Онлайн" },
+  { id: "c2dc89cb-9fef-45ef-b284-f5107c904f8f", label: "Смешанно" },
+];
+const singleChoiceDraft = {
+  title: "Формат встречи",
+  durationMinutes: 3,
+  showWordCloud: false,
+  blocks: [
+    {
+      id: blockId,
+      questions: [
+        {
+          id: questionId,
+          type: "single_choice",
+          text: "Как удобнее?",
+          options,
+        },
+      ],
+    },
+  ],
+};
+
+void test("keeps single-choice options in account and guest snapshots", () => {
+  for (const participationMode of ["account", "guest"]) {
+    assert.deepEqual(
+      parseDraft({ ...singleChoiceDraft, participationMode }).blocks,
+      singleChoiceDraft.blocks,
+    );
+  }
+});
+
+void test("counts single-choice votes and excluded skips", () => {
+  const { blocks } = parseDraft(singleChoiceDraft);
+  const answer = {
+    type: "single_choice" as const,
+    blockId,
+    questionId,
+    value: options[0].id,
+  };
+  const question = blocks[0].questions[0];
+  const result = aggregateQuestion(blockId, question, [
+    [answer],
+    [answer],
+    [{ ...answer, value: options[1].id }],
+    [],
+  ]);
+  assert.equal(result.skipped, 1);
+  assert.deepEqual(result.categories, [
+    { key: options[0].id, label: "Очно", count: 2, percent: 67 },
+    { key: options[1].id, label: "Онлайн", count: 1, percent: 33 },
+    { key: options[2].id, label: "Смешанно", count: 0, percent: 0 },
+  ]);
+  assert.deepEqual(
+    aggregateQuestion(blockId, question, [[]]).categories.map(
+      ({ percent }) => percent,
+    ),
+    [0, 0, 0],
+  );
+});
+
+void test("rejects a choice outside the question snapshot", () => {
+  const { blocks } = parseDraft(singleChoiceDraft);
+  const answer = {
+    type: "single_choice" as const,
+    blockId,
+    questionId,
+    value: options[0].id,
+  };
+  const parseAccount = (answers: unknown[]) =>
+    parseSubmission({
+      slug: blockId,
+      runId: blockId,
+      attemptId: questionId,
+      consent: true,
+      consentVersion: "test-v1",
+      reason: "manual",
+      answers,
+    }).answers;
+  const parseGuest = (answers: unknown[]) =>
+    parseGuestSubmission({ reason: "manual", answers }).answers;
+  for (const parse of [parseAccount, parseGuest]) {
+    assert.doesNotThrow(() =>
+      assertSubmissionAnswers(blocks, parse([answer]), "manual"),
+    );
+    assert.throws(() => parse([{ ...answer, value: [answer.value] }]));
+    assert.throws(() =>
+      assertSubmissionAnswers(
+        blocks,
+        parse([{ ...answer, value: questionId }]),
+        "manual",
+      ),
+    );
+    assert.throws(() =>
+      assertSubmissionAnswers(blocks, parse([answer, answer]), "manual"),
+    );
+  }
+  assert.throws(() => assertSubmissionAnswers(blocks, [], "manual"));
+  assert.doesNotThrow(() => assertSubmissionAnswers(blocks, [], "expired"));
+});
 void test("guest drafts accept only closed questions and historical drafts default to accounts", () => {
   const closed = {
     title: "Опрос",

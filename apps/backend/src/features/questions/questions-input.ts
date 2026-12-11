@@ -10,15 +10,40 @@ const paginationParam = z
   .regex(/^\d+$/u)
   .transform(Number)
   .pipe(positiveInt);
-const type = z.enum(["open", "rating", "yes_no"]);
+const type = z.enum(["open", "rating", "yes_no", "single_choice"]);
 const text = z
   .string()
   .regex(/\S/u)
   .refine((value) => !value.includes("\0"));
 
 export const questionId = z.uuid();
+export const singleChoiceOptionsSchema = z
+  .array(
+    z.strictObject({
+      id: questionId.transform((value) => value.toLowerCase()),
+      label: text
+        .transform((value) => value.trim().replace(/\s+/gu, " "))
+        .pipe(z.string().max(120)),
+    }),
+  )
+  .min(2)
+  .max(10)
+  .refine(
+    (options) => new Set(options.map(({ id }) => id)).size === options.length,
+  )
+  .refine(
+    (options) =>
+      new Set(options.map(({ label }) => label.toLowerCase())).size ===
+      options.length,
+  );
+
 export const questionDraft = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("open"), text }),
+  z.strictObject({
+    type: z.literal("single_choice"),
+    text,
+    options: singleChoiceOptionsSchema,
+  }),
   z.strictObject({
     type: z.literal("rating"),
     text,
