@@ -1,0 +1,42 @@
+name: Compose checkout verification
+on: push
+permissions:
+  contents: read
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build, restore a release-era copy and start
+        shell: bash
+        run: |
+          set -euo pipefail
+          export POSTGRES_DB=webtest POSTGRES_USER=webtest POSTGRES_PASSWORD=compose-fixture-password
+          export DATABASE_URL=postgresql://webtest:compose-fixture-password@postgres:5432/webtest
+          export CONSENT_VERSION=compose-fixture REGISTRATION_MAIL_MODE=disabled
+          dc=(docker compose -p opros-check -f deploy/etalon/compose.yml)
+          trap '"${dc[@]}" ps -a; "${dc[@]}" down -v' EXIT
+          "${dc[@]}" config --quiet
+          "${dc[@]}" build backend migrate frontend
+          "${dc[@]}" up -d --wait postgres
+          mkdir -p "$RUNNER_TEMP/legacy"
+          git archive ae421d338443cca4da318ae04939f0d7b5adca2a apps/backend/migrations | tar -xf - -C "$RUNNER_TEMP/legacy"
+          "${dc[@]}" run --rm --no-deps -v "$RUNNER_TEMP/legacy/apps/backend/migrations:/app/migrations:ro" migrate
+          pg() { "${dc[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U webtest "$@"; }
+          pg -d webtest -c "INSERT INTO test_definitions VALUES ('10000000-0000-4000-8000-000000000001', '{\"title\":\"legacy fixture\"}')"
+          "${dc[@]}" exec -T postgres pg_dump -Fc -U webtest webtest > "$RUNNER_TEMP/legacy.dump"
+          pg -d postgres -c 'CREATE DATABASE upgrade_copy'
+          "${dc[@]}" exec -T postgres pg_restore --exit-on-error -U webtest -d upgrade_copy < "$RUNNER_TEMP/legacy.dump"
+          export DATABASE_URL=${DATABASE_URL%/*}/upgrade_copy
+          "${dc[@]}" up -d --no-build backend frontend
+          "${dc[@]}" wait migrate
+          "${dc[@]}" run --rm --no-deps migrate
+          test "$(pg -d upgrade_copy -Atc "SELECT count(*) FROM test_definitions WHERE draft->>'title' = 'legacy fixture'")" = 1
+          test "$(pg -d upgrade_copy -Atc "SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename IN ('test_guest_attempts','test_guest_totals','test_guest_counts')")" = 3
+          test "$(pg -d webtest -Atc "SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename LIKE 'test_guest_%'")" = 0
+          test "$("${dc[@]}" exec -T backend printenv REGISTRATION_MAIL_MODE)" = disabled
+          curl --retry 20 --retry-connrefused --retry-all-errors --retry-delay 2 -fsS http://127.0.0.1:3001/login -o /dev/null
+          "${dc[@]}" exec -T backend node -e 'fetch("http://127.0.0.1:3000").then(r=>{if(!r.ok)process.exit(1)})'
+
