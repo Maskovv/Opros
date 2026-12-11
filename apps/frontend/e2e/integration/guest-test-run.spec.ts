@@ -11,7 +11,7 @@ test("two phones use the same QR without signing in and see only their own nickn
   try {
     expect((await organizer.request.post("/api/auth/login", { data: { email, password } })).status()).toBe(200);
     const created = await organizer.request.post("/api/admin/tests", { data: {
-      title: "Гостевой опрос", durationMinutes: 5, showWordCloud: false, participationMode: "guest",
+      title: "Гостевой опрос", durationMinutes: 3, showWordCloud: false, participationMode: "guest",
       blocks: [{ id: randomUUID(), questions: [
         { id: randomUUID(), type: "yes_no", text: "Продолжим?", allowOther: false, allowExplanation: false },
       ] }],
@@ -23,6 +23,10 @@ test("two phones use the same QR without signing in and see only their own nickn
     const qrLink = presentation.getByRole("link", { name: /Открыть тест/u });
     await expect(qrLink).toHaveAttribute("href", `/t/${id}`);
     const pages = await Promise.all(phones.map((phone) => phone.newPage()));
+    await pages[1].addInitScript(() => {
+      const localNow = Date.now.bind(Date);
+      Date.now = () => localNow() + 150_000;
+    });
     await Promise.all(pages.map((page) => page.goto(`/t/${id}`)));
     await Promise.all(pages.map((page) => expect(page.getByRole("heading", { name: "Ожидание начала" })).toBeVisible()));
     await expect(pages[0].getByRole("link", { name: "Войти для прохождения" })).toHaveCount(0);
@@ -36,6 +40,13 @@ test("two phones use the same QR without signing in and see only their own nickn
     const { id: runId, deadlineMs } = await started.json();
     await presentation.reload();
     await expect(presentation.getByRole("timer")).toBeVisible();
+    const phoneTimer = pages[1].getByRole("timer");
+    await expect(phoneTimer).toHaveText(/Осталось [23]:\d{2}/u);
+    const clocks = await Promise.all([presentation.getByRole("timer"), phoneTimer].map(async (timer) => {
+      const [, minutes, seconds] = (await timer.textContent())?.match(/(\d+):(\d{2})/u) ?? [];
+      return Number(minutes) * 60 + Number(seconds);
+    }));
+    expect(Math.abs(clocks[0] - clocks[1])).toBeLessThanOrEqual(2);
     for (const [index, page] of pages.entries()) {
       await expect(page.getByRole("group", { name: "Продолжим?" })).toBeVisible();
       await expect(page.getByText("Маяк", { exact: true })).toHaveCount(index === 0 ? 1 : 0);
