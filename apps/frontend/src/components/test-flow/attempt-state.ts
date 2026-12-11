@@ -1,4 +1,12 @@
-import type { TestSubmission } from "../../types/test-flow";
+import type { TestRunClock, TestSubmission } from "../../types/test-flow";
+
+export function readClientClock() {
+  return { wallTimeMs: Date.now(), elapsedMs: performance.now() };
+}
+
+export function currentTestTime(clock: TestRunClock | undefined, client = readClientClock()): number {
+  return clock ? clock.serverTimeMs + Math.max(0, client.elapsedMs - clock.receivedAtMs) : client.wallTimeMs;
+}
 
 export function getRemainingSeconds(deadlineMs: number, nowMs: number): number {
   return Math.max(0, Math.ceil((deadlineMs - nowMs) / 1000));

@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { guestAttemptSchema, guestRunSchema, guestSubmissionSchema, respondentResultSchema, testAnswerSchema, testSubmissionSchema } from "../schemas/test-flow";
+import type { guestRunSchema, guestSubmissionSchema, respondentResultSchema, testAnswerSchema, testSubmissionSchema } from "../schemas/test-flow";
 import type { TestBlock, TestDraft } from "./test-builder";
 import type { TestResults } from "./results";
 
@@ -13,14 +13,16 @@ export type TestAnswer = z.infer<typeof testAnswerSchema>;
 export type TestSubmission = z.infer<typeof testSubmissionSchema>;
 export type RespondentResult = { code: string; test: PublicTest; answers: TestAnswer[] };
 export type RespondentProfile = z.infer<typeof respondentResultSchema>;
+export type TestRunClock = { serverTimeMs: number; receivedAtMs: number };
 export type TestRun = {
   id: string; slug: string; startedAtMs: number; deadlineMs: number; test: PublicTest; showWordCloud: boolean;
   finishRequestedAtMs?: number;
   submissionClosesAtMs?: number;
+  clock?: TestRunClock;
 };
 export type TestAttempt = { id: string; run: TestRun };
-export type GuestRun = z.infer<typeof guestRunSchema>;
-export type GuestAttempt = z.infer<typeof guestAttemptSchema>;
+export type GuestRun = z.infer<typeof guestRunSchema> & { clock?: TestRunClock };
+export type GuestAttempt = { status: "ready"; run: TestRun } | { status: "submitted" };
 export type GuestSubmission = z.infer<typeof guestSubmissionSchema>;
 export type RecentRespondent = { runId: string | null; testTitle: string; code: string };
 

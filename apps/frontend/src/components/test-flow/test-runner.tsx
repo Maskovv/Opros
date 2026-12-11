@@ -23,7 +23,7 @@ import { SessionFailure } from "../auth/protected-content";
 import { authPagePath, roleHome, testReturnPath } from "../auth/route-access";
 import { BackLink } from "../admin/back-link";
 import { useSession } from "../auth/session";
-import { createAttemptSubmission, getRemainingSeconds } from "./attempt-state";
+import { createAttemptSubmission, currentTestTime, getRemainingSeconds, readClientClock } from "./attempt-state";
 import { GuestTestEntry } from "./guest-test-entry";
 
 export function TestRunner({ slug }: { slug: string }) {
@@ -69,7 +69,7 @@ function TestAccess({ test, api, after }: { test: PublicTest; api: TestFlowApi; 
 function TestStart({ test, api, after, backHref }: { test: PublicTest; api: TestFlowApi; after?: string; backHref: string }) {
   const [consent, setConsent] = useState(false);
   const [ready, setReady] = useState(false);
-  const [now, setNow] = useState(Date.now);
+  const [clientClock, setClientClock] = useState(readClientClock);
   const version = useAuthMocks ? MOCK_CONSENT_VERSION : legal.approvedVersion;
   const join = useMutation({
     mutationFn: (runId: string) => api.beginAttempt(runId, true, version),
@@ -82,11 +82,12 @@ function TestStart({ test, api, after, backHref }: { test: PublicTest; api: Test
   const current = run.data?.id === after ? null : run.data;
   const deadline = current?.deadlineMs;
   const runId = current?.id;
-  const closed = current?.finishRequestedAtMs !== undefined || (deadline !== undefined && now >= deadline);
+  const closed = current?.finishRequestedAtMs !== undefined
+    || (deadline !== undefined && currentTestTime(current?.clock, clientClock) >= deadline);
 
   useEffect(() => {
     if (attempt) return;
-    const interval = window.setInterval(() => setNow(Date.now()), 250);
+    const interval = window.setInterval(() => setClientClock(readClientClock()), 250);
     return () => window.clearInterval(interval);
   }, [attempt]);
   useEffect(() => {
@@ -157,7 +158,7 @@ function TestAttempt({ api, run: snapshot, account, guestNickname, backHref }: {
   const [wordFields, setWordFields] = useState([""]);
   const [wordError, setWordError] = useState<"invalid" | "repeated" | null>(null);
   const [invalid, setInvalid] = useState<string[]>([]);
-  const [remaining, setRemaining] = useState(() => getRemainingSeconds(deadline, Date.now()));
+  const [remaining, setRemaining] = useState(() => getRemainingSeconds(deadline, currentTestTime(snapshot.clock)));
   const [status, setStatus] = useState<"idle" | "sending" | "error" | "already-submitted">("idle");
   const [send] = useState(() => createAttemptSubmission((input: Pick<TestSubmission, "reason" | "answers" | "words">) => account
     ? api.submit({ ...input, slug: test.slug, runId, attemptId: account.attemptId, consent: true, consentVersion: account.version })
@@ -184,9 +185,19 @@ function TestAttempt({ api, run: snapshot, account, guestNickname, backHref }: {
   );
   const guestFinishing = guestPhase?.status === "finishing" && guestPhase.runId === runId
     && guestPhase.deadlineMs <= deadline ? guestPhase : undefined;
+  const polledClock = guestPhase && "runId" in guestPhase && guestPhase.runId === runId ? guestPhase.clock
+    : run.data?.id === runId ? run.data.clock : undefined;
   const finishDeadline = guestFinishing?.deadlineMs ?? (run.data?.id === runId ? run.data.submissionClosesAtMs : undefined)
     ?? snapshot.submissionClosesAtMs;
   const finishing = finishDeadline !== undefined;
+
+  function now() {
+    const client = readClientClock();
+    return Math.max(
+      currentTestTime(snapshot.clock ?? polledClock, client),
+      currentTestTime(polledClock ?? snapshot.clock, client),
+    );
+  }
 
   useEffect(() => {
     active.current = true;
@@ -222,7 +233,7 @@ function TestAttempt({ api, run: snapshot, account, guestNickname, backHref }: {
   }
 
   const tick = useEffectEvent(() => {
-    const seconds = getRemainingSeconds(finishDeadline ?? deadline, Date.now());
+    const seconds = getRemainingSeconds(finishDeadline ?? deadline, now());
     setRemaining(seconds);
     if (guestClosed || status === "sending" || status === "already-submitted") return;
     if (finishing && !hostSendAttempted.current && seconds > 0) void submit("host_finish");
@@ -244,7 +255,7 @@ function TestAttempt({ api, run: snapshot, account, guestNickname, backHref }: {
   }, [finishing]);
 
   function update(value: TestAnswer) {
-    if (!block || finishing || Date.now() >= deadline) return;
+    if (!block || finishing || now() >= deadline) return;
     setAnswers((current) => [
       ...current.filter((item) => item.blockId !== value.blockId || item.questionId !== value.questionId),
       value,
@@ -261,7 +272,7 @@ function TestAttempt({ api, run: snapshot, account, guestNickname, backHref }: {
       void submit("host_finish");
       return;
     }
-    if (Date.now() >= deadline) {
+    if (now() >= deadline) {
       setRemaining(0);
       void submit("expired");
       return;
@@ -326,7 +337,7 @@ function TestAttempt({ api, run: snapshot, account, guestNickname, backHref }: {
         {index > 0 && status === "idle" && remaining > 0 && !finishing && <button type="button" className="btn-secondary"
           onClick={() => { setInvalid([]); setIndex(index - 1); }}>{text.back}</button>}
         {status === "error" ? <button type="button" className="btn-primary"
-          onClick={() => void submit(finishing ? "host_finish" : Date.now() >= deadline ? "expired" : "manual")}>{text.retry}</button>
+          onClick={() => void submit(finishing ? "host_finish" : now() >= deadline ? "expired" : "manual")}>{text.retry}</button>
           : <button type="submit" className="btn-primary" disabled={status === "sending" || remaining === 0 || finishing}>
             {status === "sending" ? text.sending : last ? text.submit : text.next}
           </button>}

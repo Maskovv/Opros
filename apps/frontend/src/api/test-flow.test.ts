@@ -4,6 +4,7 @@ import { createMockTestBuilder } from "../mocks/test-builder";
 import { DEMO_TEST_SLUG } from "../config/test-flow";
 import { DEMO_RESULTS_ID } from "../config/results";
 import { MOCK_CONSENT_VERSION } from "../config/auth";
+import { currentTestTime, getRemainingSeconds } from "../components/test-flow/attempt-state";
 import type { TestFlowApi, TestSubmission } from "../types/test-flow";
 import type { Role } from "../types/auth";
 import { createTestFlowApi } from "./test-flow";
@@ -27,6 +28,38 @@ const input: TestSubmission = {
 };
 
 afterEach(() => vi.useRealTimers());
+
+test("anchors a guest attempt to the HTTP server clock when the phone is 150 seconds fast", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "performance"] });
+  const serverStart = Date.parse("2026-12-12T10:00:00Z");
+  vi.setSystemTime(serverStart + 150_000);
+  const run = await createMockTestFlow(null, adminSession).startRun(DEMO_TEST_SLUG);
+  const response = Response.json({
+    status: "ready",
+    run: { ...run, startedAtMs: serverStart, deadlineMs: serverStart + 180_000 },
+  }, { status: 201, headers: { Date: "Sat, 12 Dec 2026 10:00:00 GMT" } });
+  const api = createTestFlowApi(async () => response);
+
+  const attempt = await api.beginGuestAttempt(run.id);
+  if (attempt.status !== "ready") throw new Error("Expected an open guest attempt");
+  expect(getRemainingSeconds(attempt.run.deadlineMs, currentTestTime(attempt.run.clock))).toBe(180);
+
+  vi.advanceTimersByTime(2000);
+  vi.setSystemTime(serverStart - 120_000);
+  expect(getRemainingSeconds(attempt.run.deadlineMs, currentTestTime(attempt.run.clock))).toBe(178);
+});
+
+test("the guest status response provides a fresh clock after the phone sleeps", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "performance"] });
+  const startedAt = Date.parse("2026-12-12T10:00:00Z");
+  vi.setSystemTime(startedAt + 150_000);
+  const deadlineMs = startedAt + 180_000;
+  const response = Response.json({ status: "active", runId: "run", deadlineMs }, {
+    headers: { Date: "Sat, 12 Dec 2026 10:01:00 GMT" },
+  });
+  const phase = await createTestFlowApi(async () => response).getGuestRun("test");
+  expect(getRemainingSeconds(deadlineMs, currentTestTime(phase.clock))).toBe(120);
+});
 
 async function attemptInput(api: TestFlowApi, runId: string) {
   const attempt = await api.beginAttempt(runId, true, MOCK_CONSENT_VERSION);

@@ -16,7 +16,7 @@ import { testFlowText as text } from "../../content/test-flow";
 import { resultsText } from "../../content/results";
 import type { TestFlowApi, TestRun } from "../../types/test-flow";
 import type { TestResults } from "../../types/results";
-import { getRemainingSeconds } from "../test-flow/attempt-state";
+import { currentTestTime, getRemainingSeconds, readClientClock } from "../test-flow/attempt-state";
 import { WordCloud } from "../charts/word-cloud";
 
 const subscribe = () => () => {};
@@ -130,16 +130,17 @@ function Presentation({ api, slug, title, headingId, origin, demo, close }: {
   const [failed, setFailed] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [finishFailed, setFinishFailed] = useState(false);
-  const [now, setNow] = useState(Date.now);
+  const [clientClock, setClientClock] = useState(readClientClock);
   const [presentedRunId, setPresentedRunId] = useState<string>();
   const confirm = useRef<HTMLDialogElement>(null);
   const finishTrigger = useRef<HTMLButtonElement>(null);
   const finishHeadingId = useId();
   const finishMessageId = useId();
   useEffect(() => {
-    const interval = window.setInterval(() => setNow(Date.now()), 250);
+    const interval = window.setInterval(() => setClientClock(readClientClock()), 250);
     return () => window.clearInterval(interval);
   }, []);
+  const now = currentTestTime(run.data?.clock, clientClock);
   const guestGrace = !!run.data && run.data.test.participationMode === "guest" && now >= run.data.deadlineMs;
   const seconds = run.data ? getRemainingSeconds(run.data.submissionClosesAtMs
     ?? (run.data.deadlineMs + (guestGrace ? TEST_FINISH_GRACE_SECONDS * 1000 : 0)), now) : 0;
@@ -158,7 +159,7 @@ function Presentation({ api, slug, title, headingId, origin, demo, close }: {
   async function cacheRun(updated: TestRun) {
     await client.cancelQueries({ queryKey: key });
     client.setQueryData(key, updated);
-    setNow(Date.now());
+    setClientClock(readClientClock());
   }
 
   async function finish() {
