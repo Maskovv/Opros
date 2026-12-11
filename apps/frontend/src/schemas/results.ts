@@ -13,6 +13,8 @@ export const questionResultSchema = z.discriminatedUnion("type", [
   z.strictObject({ ...questionShape, type: z.literal("open") }),
   z.strictObject({ ...questionShape, type: z.literal("yes_no") }),
   z.strictObject({ ...questionShape, type: z.literal("rating"), scale: z.literal(RATING_SCALE_VALUES) }),
+  z.strictObject({ ...questionShape, type: z.literal("single_choice"),
+    categories: z.array(categorySchema.extend({ key: z.uuid(), label: text })).min(1) }),
 ]);
 
 export const wordFrequencySchema = z.strictObject({ word: text, count: z.int().positive() });

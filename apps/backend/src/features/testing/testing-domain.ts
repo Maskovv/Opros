@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { apiError, validate } from "../../common/api-error";
+import { singleChoiceOptionsSchema } from "../questions/questions-input";
 
 const MAX_BLOCKS = 10;
 const MAX_QUESTIONS_IN_BLOCK = 5;
@@ -35,6 +36,11 @@ const text = nonBlank.transform((value) => value.trim());
 const questionKey = { id, text: nonBlank };
 const questionSchema = z.discriminatedUnion("type", [
   z.strictObject({ ...questionKey, type: z.literal("open") }),
+  z.strictObject({
+    ...questionKey,
+    type: z.literal("single_choice"),
+    options: singleChoiceOptionsSchema,
+  }),
   z.strictObject({
     ...questionKey,
     type: z.literal("rating"),
@@ -84,6 +90,7 @@ const draftSchema = z
           questions.every(
             (question) =>
               question.type === "rating" ||
+              question.type === "single_choice" ||
               (question.type === "yes_no" &&
                 !question.allowOther &&
                 !question.allowExplanation),
@@ -111,6 +118,11 @@ const answerKey = { blockId: id, questionId: id };
 const answerSchema = z
   .discriminatedUnion("type", [
     z.strictObject({ ...answerKey, type: z.literal("open"), value: text }),
+    z.strictObject({
+      ...answerKey,
+      type: z.literal("single_choice"),
+      value: id,
+    }),
     z.strictObject({
       ...answerKey,
       type: z.literal("rating"),
@@ -201,6 +213,8 @@ function validAnswer(question: Question, answer: TestAnswer) {
   if (question.type !== answer.type) return false;
   if (question.type === "rating" && answer.type === "rating")
     return answer.value <= question.scale;
+  if (question.type === "single_choice" && answer.type === "single_choice")
+    return question.options.some(({ id }) => id === answer.value);
   if (question.type === "yes_no" && answer.type === "yes_no") {
     return (
       (answer.value !== "other" || question.allowOther) &&
@@ -259,22 +273,28 @@ function distribution(counts: number[]) {
   return percents;
 }
 
+export function questionCategoryKeys(question: Question): string[] {
+  switch (question.type) {
+    case "open":
+      return ["answered", "skipped"];
+    case "rating":
+      return Array.from({ length: question.scale }, (_, index) =>
+        String(index + 1),
+      );
+    case "single_choice":
+      return question.options.map(({ id }) => id);
+    case "yes_no":
+      return question.allowOther ? ["yes", "no", "other"] : ["yes", "no"];
+  }
+}
+
 export function aggregateQuestion(
   blockId: string,
   question: Question,
   submissions: TestAnswer[][],
 ) {
   const { id, type } = question;
-  const keys =
-    type === "open"
-      ? ["answered", "skipped"]
-      : type === "rating"
-        ? Array.from({ length: question.scale }, (_, index) =>
-            String(index + 1),
-          )
-        : question.allowOther
-          ? ["yes", "no", "other"]
-          : ["yes", "no"];
+  const keys = questionCategoryKeys(question);
   const counts = keys.map(() => 0);
   let skipped = 0;
   for (const answers of submissions) {
@@ -301,6 +321,20 @@ export function presentQuestionTotals(
 ) {
   const { id, text, type } = question;
   const percents = distribution(counts);
+  if (question.type === "single_choice") {
+    return {
+      id,
+      text,
+      type: question.type,
+      skipped,
+      categories: question.options.map(({ id: key, label }, index) => ({
+        key,
+        label,
+        count: counts[index],
+        percent: percents[index],
+      })),
+    };
+  }
   const categories = keys.map((key, index) => ({
     key,
     count: counts[index],

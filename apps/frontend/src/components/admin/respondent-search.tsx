@@ -9,6 +9,7 @@ import { testResultsPath } from "../../config/results";
 import { testFlowText as text } from "../../content/test-flow";
 import { resultsText } from "../../content/results";
 import { isRespondentCode } from "../../lib/respondent-code";
+import type { Question } from "../../types/questions";
 import type { RespondentProfile, RespondentResult, TestAnswer, TestFlowApi } from "../../types/test-flow";
 import { BackLink } from "./back-link";
 
@@ -124,13 +125,16 @@ function RespondentAnswers({ result }: { result: Omit<RespondentResult, "code"> 
       <h4>{text.block(index + 1, result.test.blocks.length)}</h4>
       <dl>{block.questions.map((question) => {
         const answer = result.answers.find((item) => item.blockId === block.id && item.questionId === question.id);
-        return <div key={question.id}><dt>{question.text}</dt><dd>{answer ? formatAnswer(answer) : text.noAnswer}</dd></div>;
+        return <div key={question.id}><dt>{question.text}</dt><dd>{answer ? formatAnswer(answer, question) : text.noAnswer}</dd></div>;
       })}</dl>
     </section>)}
   </section>;
 }
 
-function formatAnswer(answer: TestAnswer) {
+function formatAnswer(answer: TestAnswer, question: Question) {
+  if (answer.type === "single_choice") {
+    return (question.type === "single_choice" && question.options.find(({ id }) => id === answer.value)?.label) || text.noAnswer;
+  }
   if (answer.type !== "yes_no") return answer.value;
   return [text.choices[answer.value], answer.other, answer.explanation].filter(Boolean).join(" · ");
 }

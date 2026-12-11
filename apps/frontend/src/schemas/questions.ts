@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_QUESTION_IMPORT_ITEMS, RATING_SCALE_VALUES } from "../config/limits";
+import { MAX_QUESTION_IMPORT_ITEMS, MAX_SINGLE_CHOICE_LABEL_LENGTH, MAX_SINGLE_CHOICE_OPTIONS, MIN_SINGLE_CHOICE_OPTIONS, RATING_SCALE_VALUES } from "../config/limits";
 import { adminListQuerySchema, paginatedResponseSchema } from "./api";
 
 const text = z.string().regex(/\S/u);
@@ -12,16 +12,27 @@ const yesNoQuestion = z.strictObject({
   allowExplanation: z.boolean(),
   allowOther: z.boolean(),
 });
+const singleChoiceQuestion = z.strictObject({
+  type: z.literal("single_choice"), text,
+  options: z.array(z.strictObject({
+    id: z.uuid().transform((value) => value.toLowerCase()),
+    label: text.refine((value) => !value.includes("\0"))
+      .transform((value) => value.trim().replace(/\s+/gu, " "))
+      .pipe(z.string().max(MAX_SINGLE_CHOICE_LABEL_LENGTH)),
+  })).min(MIN_SINGLE_CHOICE_OPTIONS).max(MAX_SINGLE_CHOICE_OPTIONS)
+    .refine((options) => new Set(options.map(({ id }) => id)).size === options.length)
+    .refine((options) => new Set(options.map(({ label }) => label.toLowerCase())).size === options.length),
+});
 
-export const questionDraftSchema = z.discriminatedUnion("type", [openQuestion, ratingQuestion, yesNoQuestion]);
+export const questionDraftSchema = z.discriminatedUnion("type", [openQuestion, ratingQuestion, yesNoQuestion, singleChoiceQuestion]);
 
 const id = z.uuid();
 export const questionSchema = z.discriminatedUnion("type", [
-  openQuestion.extend({ id }), ratingQuestion.extend({ id }), yesNoQuestion.extend({ id }),
+  openQuestion.extend({ id }), ratingQuestion.extend({ id }), yesNoQuestion.extend({ id }), singleChoiceQuestion.extend({ id }),
 ]);
 
 export const questionListQuerySchema = adminListQuerySchema.extend({
-  type: z.enum(["open", "rating", "yes_no"]).optional(),
+  type: z.enum(["open", "rating", "yes_no", "single_choice"]).optional(),
   sort: z.enum(["textAsc", "textDesc"]).optional(),
 });
 export const questionListSchema = paginatedResponseSchema(questionSchema);

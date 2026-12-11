@@ -289,7 +289,7 @@ function TestAttempt({ api, run: snapshot, account, guestNickname, backHref }: {
     setInvalid(errors);
     if (errors.length) {
       const field = form.current?.querySelector<HTMLElement>(`[data-question="${errors[0]}"]`);
-      (field?.querySelector<HTMLElement>("[data-other]") ?? field?.querySelector<HTMLElement>("textarea, button"))?.focus();
+      (field?.querySelector<HTMLElement>("[data-other]") ?? field?.querySelector<HTMLElement>("textarea, button, input[type=radio]"))?.focus();
     } else if (last) void submit("manual");
     else setIndex(index + 1);
   }
@@ -361,6 +361,14 @@ function QuestionField({ question, blockId, answer, invalid, change }: {
     {question.type === "open" && <textarea aria-label={question.text} aria-invalid={invalid} aria-describedby={error}
       value={answer?.type === "open" ? answer.value : ""}
       onChange={(event) => change({ ...base, type: "open", value: event.target.value })} />}
+    {question.type === "single_choice" && <div className="test-flow-options">
+      {question.options.map(({ id: value, label }) => <label key={value} className="test-flow-option">
+        <input type="radio" name={id} value={value}
+          checked={answer?.type === "single_choice" && answer.value === value}
+          onChange={() => change({ ...base, type: "single_choice", value })} />
+        <span>{label}</span>
+      </label>)}
+    </div>}
     {question.type === "rating" && <div className="test-flow-scale">
       {Array.from({ length: question.scale }, (_, index) => index + 1).map((value) =>
         <button type="button" className="btn-secondary" aria-pressed={score === value} key={value}

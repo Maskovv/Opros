@@ -20,7 +20,7 @@ export function ResultChart({ question, kind }: { question: QuestionResult; kind
     </header>
     <p className="support">{text.skippedCount(question.skipped)}</p>
     {table ? <ResultTable question={question} />
-      : total === 0 ? <p>{text.empty}</p> : <figure className="result-chart-figure">
+      : total === 0 && question.type !== "single_choice" ? <p>{text.empty}</p> : <figure className="result-chart-figure">
         <figcaption className="sr-only">{text.charts[kind]}. {text.distributionDescription} {text.totalCount(total)}</figcaption>
         {kind === "bars" || kind === "pills" ? <LinearChart question={question} pills={kind === "pills"} /> : <>
           {(kind === "donut" || kind === "sunburst") && <CircularChart question={question} sunburst={kind === "sunburst"} />}

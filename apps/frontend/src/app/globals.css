@@ -123,6 +123,21 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px
   padding: 8px 12px;
 }
 .test-flow-question textarea[aria-invalid="true"] { border-color: var(--error); }
+.test-flow-options { display: grid; gap: 8px; }
+.test-flow-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.test-flow-option input { flex: none; accent-color: var(--accent); }
+.test-flow-option:has(input:checked) { border-color: var(--accent); }
 .test-flow-scale button { min-width: 44px; }
 .test-flow-scale button.btn-secondary[aria-pressed="true"] {
   border-color: var(--accent);

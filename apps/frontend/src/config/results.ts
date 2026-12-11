@@ -4,6 +4,7 @@ export const CHARTS_BY_QUESTION_TYPE = {
   rating: ["bars", "pills", "sunburst"],
   yes_no: ["donut", "bars", "stacked"],
   open: ["bars"],
+  single_choice: ["bars"],
 } as const;
 
 export function testResultsPath(id: string) {

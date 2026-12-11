@@ -41,6 +41,7 @@
   list-style: none;
 }
 .result-rows { grid-template-columns: minmax(3.75rem, auto) minmax(2rem, 1fr) max-content; }
+.result-choice-rows { grid-template-columns: minmax(0, 1fr) minmax(2rem, 1fr) max-content; }
 .result-rows li {
   display: grid;
   grid-column: 1 / -1;

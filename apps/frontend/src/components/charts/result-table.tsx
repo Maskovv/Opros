@@ -5,6 +5,7 @@ import type { QuestionResult } from "../../types/results";
 export function resultCategoryLabel(question: QuestionResult, key: string) {
   if (question.type === "open") return key === "answered" ? text.answered : text.skipped;
   if (question.type === "yes_no") return testFlowText.choices[key as keyof typeof testFlowText.choices] ?? key;
+  if (question.type === "single_choice") return question.categories.find((category) => category.key === key)?.label ?? text.category;
   return key;
 }
 

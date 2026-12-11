@@ -2,12 +2,16 @@
 
 import { useId } from "react";
 import { questionText as text } from "../../content/questions";
-import { RATING_SCALE_VALUES } from "../../config/limits";
+import { MAX_SINGLE_CHOICE_LABEL_LENGTH, MAX_SINGLE_CHOICE_OPTIONS, MIN_SINGLE_CHOICE_OPTIONS, RATING_SCALE_VALUES } from "../../config/limits";
+import { createBrowserUuid } from "../../lib/browser-uuid";
 import type { QuestionDraft } from "../../types/questions";
 
 export function newQuestionDraft(type: QuestionDraft["type"] = "open", content = ""): QuestionDraft {
   if (type === "rating") return { type, text: content, scale: 5 };
   if (type === "yes_no") return { type, text: content, allowExplanation: false, allowOther: false };
+  if (type === "single_choice") return {
+    type, text: content, options: Array.from({ length: MIN_SINGLE_CHOICE_OPTIONS }, () => ({ id: createBrowserUuid(), label: "" })),
+  };
   return { type, text: content };
 }
 
@@ -41,6 +45,46 @@ export function QuestionEditor({ draft, onChange, textError }: {
         <label className="admin-check"><input type="checkbox" checked={draft.allowOther}
           onChange={(event) => onChange({ ...draft, allowOther: event.target.checked })} />{text.allowOther}</label>
       </>}
+      {draft.type === "single_choice" && <SingleChoiceOptions draft={draft} onChange={onChange} />}
     </div>
   );
+}
+
+function SingleChoiceOptions({ draft, onChange }: {
+  draft: Extract<QuestionDraft, { type: "single_choice" }>;
+  onChange(draft: QuestionDraft): void;
+}) {
+  const { options } = draft;
+
+  function moveOption(index: number, offset: -1 | 1) {
+    const updated = [...options];
+    const [option] = updated.splice(index, 1);
+    updated.splice(index + offset, 0, option);
+    onChange({ ...draft, options: updated });
+  }
+
+  return <fieldset className="admin-fieldset">
+    <legend>{text.options}</legend>
+    <p className="support">{text.optionsLimit(MIN_SINGLE_CHOICE_OPTIONS, MAX_SINGLE_CHOICE_OPTIONS)}</p>
+    {options.map((option, index) => <div key={option.id} className="admin-field-row">
+      <label>{text.option(index + 1)}
+        <input required maxLength={MAX_SINGLE_CHOICE_LABEL_LENGTH} value={option.label}
+          onChange={(event) => {
+            const label = event.target.value;
+            onChange({ ...draft, options: options.map((item) => item.id === option.id ? { ...item, label } : item) });
+          }} />
+      </label>
+      <div className="admin-actions">
+        <button type="button" className="btn-secondary btn-quiet" aria-label={text.moveOptionUp(index + 1)}
+          disabled={index === 0} onClick={() => moveOption(index, -1)}>↑</button>
+        <button type="button" className="btn-secondary btn-quiet" aria-label={text.moveOptionDown(index + 1)}
+          disabled={index === options.length - 1} onClick={() => moveOption(index, 1)}>↓</button>
+        <button type="button" className="btn-secondary btn-quiet" aria-label={text.removeOption(index + 1)}
+          disabled={options.length <= MIN_SINGLE_CHOICE_OPTIONS}
+          onClick={() => onChange({ ...draft, options: options.filter((item) => item.id !== option.id) })}>×</button>
+      </div>
+    </div>)}
+    <button type="button" className="btn-secondary" disabled={options.length >= MAX_SINGLE_CHOICE_OPTIONS}
+      onClick={() => onChange({ ...draft, options: [...options, { id: createBrowserUuid(), label: "" }] })}>{text.addOption}</button>
+  </fieldset>;
 }
