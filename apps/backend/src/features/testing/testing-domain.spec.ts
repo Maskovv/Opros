@@ -38,6 +38,47 @@ void test("a historic response with repeated words contributes once per word", (
 
 const blockId = "c2dc89cb-9fef-45ef-b284-f5107c904f8b";
 const questionId = "c2dc89cb-9fef-45ef-b284-f5107c904f8c";
+void test("guest drafts accept only closed questions and historical drafts default to accounts", () => {
+  const closed = {
+    title: "Опрос",
+    durationMinutes: 5,
+    showWordCloud: false,
+    blocks: [
+      {
+        id: blockId,
+        questions: [
+          {
+            id: questionId,
+            type: "yes_no",
+            text: "Готовы?",
+            allowOther: false,
+            allowExplanation: false,
+          },
+        ],
+      },
+    ],
+  };
+  assert.equal(parseDraft(closed).participationMode, "account");
+  assert.equal(
+    parseDraft({ ...closed, participationMode: "guest" }).participationMode,
+    "guest",
+  );
+  assert.throws(() =>
+    parseDraft({ ...closed, participationMode: "guest", showWordCloud: true }),
+  );
+  for (const flags of [{ allowOther: true }, { allowExplanation: true }]) {
+    const [block] = closed.blocks;
+    assert.throws(() =>
+      parseDraft({
+        ...closed,
+        participationMode: "guest",
+        blocks: [
+          { ...block, questions: [{ ...block.questions[0], ...flags }] },
+        ],
+      }),
+    );
+  }
+});
 const draft = {
   title: "Отзыв",
   durationMinutes: 5,
