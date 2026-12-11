@@ -20,6 +20,7 @@ test("requires a single-choice value for manual progress", () => {
   expect(validateBlockAnswers(run, "first", [])).toEqual([rating.id]);
   expect(guestSubmissionSchema.parse({ reason: "manual", answers: [answer] }).answers).toEqual([answer]);
   expect(validateBlockAnswers(run, "first", [answer])).toEqual([]);
+  expect(validateBlockAnswers(run, "first", [{ ...answer, value: answer.value.toUpperCase() }])).toEqual([]);
   expect(validateBlockAnswers(run, "first", [{ ...answer, value: rating.id }])).toEqual([rating.id]);
   expect(guestSubmissionSchema.safeParse({ reason: "manual", answers: [{ ...answer, value: [answer.value] }] }).success).toBe(false);
 });
