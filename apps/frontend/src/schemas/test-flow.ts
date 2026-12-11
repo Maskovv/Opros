@@ -8,7 +8,9 @@ import { testDurationSchema } from "./test-builder";
 
 const text = z.string().trim().min(1);
 const key = { blockId: text, questionId: text };
-const singleChoiceAnswer = z.strictObject({ ...key, type: z.literal("single_choice"), value: z.uuid() });
+const singleChoiceAnswer = z.strictObject({
+  ...key, type: z.literal("single_choice"), value: z.uuid().transform((value) => value.toLowerCase()),
+});
 export const testAnswerSchema = z.discriminatedUnion("type", [
   singleChoiceAnswer,
   z.strictObject({ ...key, type: z.literal("open"), value: text }),
@@ -89,7 +91,10 @@ export const recentRespondentsSchema = z.array(z.strictObject({
 export function isValidTestAnswer(question: Question, answer: TestAnswer) {
   if (question.type !== answer.type || !testAnswerSchema.safeParse(answer).success) return false;
   if (question.type === "rating" && answer.type === "rating") return answer.value <= question.scale;
-  if (question.type === "single_choice" && answer.type === "single_choice") return question.options.some(({ id }) => id === answer.value);
+  if (question.type === "single_choice" && answer.type === "single_choice") {
+    const optionId = answer.value.toLowerCase();
+    return question.options.some(({ id }) => id === optionId);
+  }
   if (question.type === "yes_no" && answer.type === "yes_no") {
     return (answer.value !== "other" || question.allowOther) && (!answer.explanation || question.allowExplanation);
   }

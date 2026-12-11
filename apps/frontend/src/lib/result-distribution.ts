@@ -50,7 +50,8 @@ export function aggregateQuestion(
       skipped++;
       continue;
     }
-    const key = answer.type === "open" ? "answered" : String(answer.value);
+    const key = answer.type === "open" ? "answered"
+      : answer.type === "single_choice" ? answer.value.toLowerCase() : String(answer.value);
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   if (question.type === "open") counts.set("skipped", skipped);
