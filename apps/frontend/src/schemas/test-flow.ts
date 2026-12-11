@@ -41,6 +41,7 @@ const publicBlock = z.strictObject({ id: text, questions: z.array(questionSchema
 const blocks = z.array(publicBlock).max(MAX_TEST_BLOCKS);
 export const publicTestSchema = z.strictObject({
   title: text, slug: text, durationMinutes: testDurationSchema, blocks,
+  participationMode: z.enum(["account", "guest"]).optional(),
   wordCloud: z.strictObject({ prompt: text }).optional(),
 });
 const snapshotSchema = publicTestSchema.extend({ blocks: blocks.min(1) });
@@ -52,6 +53,21 @@ export const testRunSchema = z.strictObject({
 });
 export const consentRequestSchema = z.strictObject({ consent: z.literal(true), consentVersion: text });
 export const testAttemptSchema = z.strictObject({ id: text, run: testRunSchema.extend({ test: snapshotSchema }) });
+export const guestRunSchema = z.union([
+  z.strictObject({ status: z.enum(["waiting", "closed"]) }),
+  z.strictObject({ status: z.enum(["active", "finishing"]), runId: text, deadlineMs: z.int().positive() }),
+]);
+export const guestAttemptSchema = z.discriminatedUnion("status", [
+  z.strictObject({ status: z.literal("ready"), run: testRunSchema.extend({ test: snapshotSchema }) }),
+  z.strictObject({ status: z.literal("submitted") }),
+]);
+export const guestSubmissionSchema = z.strictObject({
+  reason: z.enum(["manual", "expired", "host_finish"]),
+  answers: z.array(z.discriminatedUnion("type", [
+    z.strictObject({ ...key, type: z.literal("yes_no"), value: z.enum(["yes", "no"]) }),
+    z.strictObject({ ...key, type: z.literal("rating"), value: z.int().min(1).max(Math.max(...RATING_SCALE_VALUES)) }),
+  ])).max(MAX_QUESTIONS_PER_BLOCK * MAX_TEST_BLOCKS),
+}).refine(({ answers }) => new Set(answers.map(({ blockId, questionId }) => JSON.stringify([blockId, questionId]))).size === answers.length);
 export const respondentCodeSchema = text.refine(isRespondentCode);
 export const respondentResultSchema = z.strictObject({
   code: respondentCodeSchema,

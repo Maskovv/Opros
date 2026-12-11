@@ -8,6 +8,7 @@ import {
 } from "./testing.controller";
 import { TestingCommandHandler, TestingQueryHandler } from "./testing.handlers";
 import { TestingService } from "./testing.service";
+import { GuestTestingService } from "./guest-testing.service";
 
 @Module({
   imports: [CqrsModule],
@@ -17,6 +18,11 @@ import { TestingService } from "./testing.service";
     RespondentsController,
     DashboardController,
   ],
-  providers: [TestingService, TestingCommandHandler, TestingQueryHandler],
+  providers: [
+    TestingService,
+    GuestTestingService,
+    TestingCommandHandler,
+    TestingQueryHandler,
+  ],
 })
 export class TestingModule {}

@@ -10,7 +10,7 @@ import { adminText as common } from "../../content/admin-events";
 import { questionText } from "../../content/questions";
 import { testBuilderText as text } from "../../content/test-builder";
 import { createBrowserUuid } from "../../lib/browser-uuid";
-import { testBuilderEditorDraftSchema, testDurationSchema, testTitleSchema, wordCloudQuestionSchema } from "../../schemas/test-builder";
+import { supportsGuestQuestions, testBuilderEditorDraftSchema, testDurationSchema, testTitleSchema, wordCloudQuestionSchema } from "../../schemas/test-builder";
 import type { Question, QuestionDraft } from "../../types/questions";
 import type { SavedTest, TestBlock, TestDraft } from "../../types/test-builder";
 import { AdminIcon } from "./admin-icon";
@@ -71,6 +71,7 @@ export function TestBuilderEditor({ initial, save }: {
   const blockCount = draft.blocks.length + Number(draft.showWordCloud);
   const blockAtLimit = blockCount >= MAX_TEST_BLOCKS;
   const wordCloudError = feedback === "invalid" && draft.showWordCloud && !wordCloudQuestionSchema.safeParse(draft.wordCloud).success;
+  const guestError = draft.participationMode === "guest" && !supportsGuestQuestions(draft);
   const busy = pending || adding;
 
   useEffect(() => {
@@ -191,7 +192,7 @@ export function TestBuilderEditor({ initial, save }: {
     try {
       const saved = await save(result.data);
       setDraft({ title: saved.title, durationMinutes: saved.durationMinutes, showWordCloud: saved.showWordCloud,
-        wordCloud: saved.wordCloud, blocks: saved.blocks });
+        wordCloud: saved.wordCloud, blocks: saved.blocks, participationMode: saved.participationMode });
       setFeedback("saved");
     } catch {
       setFeedback("error");
@@ -217,6 +218,13 @@ export function TestBuilderEditor({ initial, save }: {
         <p id={`${prefix}-duration-hint`} className={durationError ? "error" : "support"}>
           {text.durationHint(MIN_TEST_DURATION_MINUTES, MAX_TEST_DURATION_MINUTES)}
         </p>
+        <label className="admin-check"><input type="checkbox" checked={draft.participationMode === "guest"}
+          aria-describedby={guestError ? `${prefix}-guest-error` : undefined}
+          onChange={(event) => {
+            const participationMode = event.target.checked ? "guest" : "account";
+            change((current) => ({ ...current, participationMode }));
+          }} />{text.guestAccess}</label>
+        {guestError && <p className="error" id={`${prefix}-guest-error`}>{text.guestQuestions}</p>}
         <div className="admin-heading"><h2>{text.blocks}</h2><p className="support">{text.count(blockCount, MAX_TEST_BLOCKS)}</p></div>
         {draft.blocks.map((block, index) => {
           const blockName = text.block(index + 1);

@@ -6,9 +6,9 @@ import { DEMO_TEST_SLUG } from "../config/test-flow";
 import { DEMO_RESULTS_ID } from "../config/results";
 import { testFlowText } from "../content/test-flow";
 import { createRespondentCode, isRespondentCode } from "../lib/respondent-code";
-import { aggregateQuestion } from "../lib/result-distribution";
+import { aggregateQuestion, summarizeQuestion } from "../lib/result-distribution";
 import { testResultsSchema } from "../schemas/results";
-import { isValidTestAnswer, normalizeCloudWord, testSubmissionSchema, validateBlockAnswers } from "../schemas/test-flow";
+import { guestSubmissionSchema, isValidTestAnswer, normalizeCloudWord, testSubmissionSchema, validateBlockAnswers } from "../schemas/test-flow";
 import type { TestBuilderApi } from "../types/test-builder";
 import type { SessionResponse } from "../types/auth";
 import type { PublicTest, RespondentResult, TestFlowApi, TestRun, TestSubmission } from "../types/test-flow";
@@ -41,7 +41,9 @@ export function createMockTestFlow(
     submitted?: Pick<TestSubmission, "answers" | "words"> }>();
   const responses = new Map<string, RespondentResult & { runId: string; words?: string[] }>();
   const latestRuns = new Map<string, TestRun>();
-  let lastReceipt = false;
+  const guestAttempts = new Map<string, boolean>();
+  const guestTotals = new Map<string, { submitted: number; counts: Map<string, number> }>();
+  let lastReceipt: "account" | "guest" | null = null;
 
   async function requireSession() {
     const session = await getSession();
@@ -61,6 +63,7 @@ export function createMockTestFlow(
       const saved = await builder.get(slug);
       return {
         test: { slug: saved.id, title: saved.title, durationMinutes: saved.durationMinutes, blocks: saved.blocks,
+          ...(saved.participationMode === "guest" ? { participationMode: "guest" as const } : {}),
           ...(saved.wordCloud ? { wordCloud: saved.wordCloud } : {}) },
         showWordCloud: saved.showWordCloud,
       };
@@ -71,13 +74,74 @@ export function createMockTestFlow(
   }
 
   return {
-    async getTest(slug) {
+    async getTest(slug, after) {
       const run = latestRuns.get(slug);
-      return run && Date.now() < run.deadlineMs ? structuredClone(run.test) : (await readTest(slug))?.test ?? null;
+      if (run?.test.participationMode === "guest" && run.id !== after) return { ...run.test, blocks: [] };
+      if (run && run.id !== after && Date.now() < run.deadlineMs) return structuredClone(run.test);
+      const saved = (await readTest(slug))?.test;
+      if (run && run.id !== after && saved?.participationMode === "guest") return structuredClone(run.test);
+      return saved?.participationMode === "guest" ? { ...saved, blocks: [] } : saved ?? null;
+    },
+    async getGuestRun(slug, after) {
+      const run = latestRuns.get(slug);
+      if (!run || run.id === after) {
+        if ((await readTest(slug))?.test.participationMode !== "guest")
+          throw new ApiError("TEST_ACCESS_MODE_MISMATCH", 409);
+        return { status: "waiting" };
+      }
+      if (run.test.participationMode !== "guest") throw new ApiError("TEST_ACCESS_MODE_MISMATCH", 409);
+      const now = Date.now();
+      const deadlineMs = run.submissionClosesAtMs ?? run.deadlineMs + TEST_FINISH_GRACE_SECONDS * 1000;
+      if (now >= deadlineMs) return { status: "closed" };
+      if (run.finishRequestedAtMs !== undefined || now >= run.deadlineMs)
+        return { status: "finishing", runId: run.id, deadlineMs };
+      return { status: "active", runId: run.id, deadlineMs: run.deadlineMs };
+    },
+    async beginGuestAttempt(id) {
+      const run = Array.from(latestRuns.values()).find((item) => item.id === id);
+      if (!run) throw new ApiError("TEST_NOT_FOUND", 404);
+      if (run.test.participationMode !== "guest") throw new ApiError("TEST_ACCESS_MODE_MISMATCH", 409);
+      if (Date.now() >= run.deadlineMs || run.finishRequestedAtMs !== undefined) throw new ApiError("TEST_CLOSED", 409);
+      if (guestAttempts.get(id)) return { status: "submitted" };
+      lastReceipt = null;
+      guestAttempts.set(id, false);
+      return { status: "ready", run: structuredClone(run) };
+    },
+    async submitGuest(id, input) {
+      const run = Array.from(latestRuns.values()).find((item) => item.id === id);
+      if (!run || !guestAttempts.has(id)) throw new ApiError("UNAUTHORIZED", 401);
+      const payload = parseBody(guestSubmissionSchema, input);
+      if (guestAttempts.get(id)) { lastReceipt = "guest"; return; }
+      const now = Date.now();
+      const finish = run.submissionClosesAtMs;
+      const valid = finish === undefined
+        ? now < run.deadlineMs + TEST_FINISH_GRACE_SECONDS * 1000 &&
+          payload.reason === (now < run.deadlineMs ? "manual" : "expired")
+        : now < finish && payload.reason !== "expired";
+      if (!valid) throw new ApiError("TEST_TIME_CONFLICT", 409);
+      if (payload.answers.some((answer) => {
+        const question = run.test.blocks.find(({ id }) => id === answer.blockId)?.questions.find(({ id }) => id === answer.questionId);
+        return !question || !isValidTestAnswer(question, answer);
+      }) || (payload.reason === "manual" && run.test.blocks.some(({ id }) =>
+        validateBlockAnswers(run.test, id, payload.answers).length))) throw new ApiError("VALIDATION_ERROR", 400);
+      const totals = guestTotals.get(id) ?? { submitted: 0, counts: new Map<string, number>() };
+      totals.submitted++;
+      for (const answer of payload.answers) {
+        const key = `${answer.blockId}/${answer.questionId}/${answer.value}`;
+        totals.counts.set(key, (totals.counts.get(key) ?? 0) + 1);
+      }
+      guestTotals.set(id, totals);
+      guestAttempts.set(id, true);
+      lastReceipt = "guest";
     },
     async getRun(slug) {
-      await requireSession();
-      return structuredClone(latestRuns.get(slug) ?? null);
+      const user = await requireSession();
+      const run = latestRuns.get(slug);
+      if (run?.test.participationMode === "guest") {
+        if (user.role !== "admin") throw new ApiError("TEST_ACCESS_MODE_MISMATCH", 409);
+        return { ...run, test: { ...run.test, blocks: [] } };
+      }
+      return structuredClone(run ?? null);
     },
     async getResults(id) {
       await requireAdmin();
@@ -90,6 +154,21 @@ export function createMockTestFlow(
       const deadlineMs = run.submissionClosesAtMs ?? run.deadlineMs;
       if (Date.now() < deadlineMs) {
         return testResultsSchema.parse({ ...header, status: run.finishRequestedAtMs ? "finishing" : "running", deadlineMs });
+      }
+      if (run.test.participationMode === "guest") {
+        const closes = run.submissionClosesAtMs ?? (run.deadlineMs + TEST_FINISH_GRACE_SECONDS * 1000);
+        if (Date.now() < closes) return testResultsSchema.parse({ ...header, status: "finishing", deadlineMs: closes });
+        const totals = guestTotals.get(run.id);
+        const submitted = totals?.submitted ?? 0;
+        return testResultsSchema.parse({
+          ...header, participationMode: "guest", status: "finished", submitted, showWordCloud: false, codes: [], words: [],
+          blocks: run.test.blocks.map(({ id, questions }) => ({ id, questions: questions.map((question) => {
+            const choices = question.type === "rating"
+              ? Array.from({ length: question.scale }, (_, index) => String(index + 1)) : ["yes", "no"];
+            const counts = choices.map((choice) => totals?.counts.get(`${id}/${question.id}/${choice}`) ?? 0);
+            return summarizeQuestion(question, counts, submitted - counts.reduce((sum, count) => sum + count, 0));
+          }) })),
+        });
       }
       const submitted = Array.from(responses.values()).filter(({ runId }) => runId === run.id);
       const answers = submitted.map((response) => response.answers);
@@ -141,6 +220,7 @@ export function createMockTestFlow(
       if (consentVersion !== MOCK_CONSENT_VERSION) throw new ApiError("CONSENT_VERSION_INVALID", 400);
       const run = Array.from(latestRuns.values()).find(({ id }) => id === runId);
       if (!run) throw new ApiError("TEST_NOT_FOUND", 404);
+      if (run.test.participationMode === "guest") throw new ApiError("TEST_ACCESS_MODE_MISMATCH", 409);
       if (run.finishRequestedAtMs !== undefined || Date.now() >= run.deadlineMs) throw new ApiError("TEST_CLOSED", 409);
       const previous = Array.from(attempts.entries()).find(([, attempt]) => attempt.run.id === runId && attempt.accountId === user.id);
       if (previous) {
@@ -166,7 +246,7 @@ export function createMockTestFlow(
           || JSON.stringify(attempt.submitted.words) !== JSON.stringify(payload.words)) {
           throw new ApiError("TEST_ALREADY_SUBMITTED", 409);
         }
-        lastReceipt = true;
+        lastReceipt = "account";
         return;
       }
       const isExpired = receivedAt >= attempt.run.deadlineMs;
@@ -193,10 +273,11 @@ export function createMockTestFlow(
       responses.set(code, { code, test, runId: attempt.run.id, answers: payload.answers,
         ...(payload.words ? { words: payload.words } : {}) });
       attempt.submitted = { answers: payload.answers, words: payload.words };
-      lastReceipt = true;
+      lastReceipt = "account";
     },
-    hasReceipt: () => lastReceipt,
-    clearReceipt() { lastReceipt = false; },
+    hasReceipt: () => lastReceipt !== null,
+    hasGuestReceipt: () => lastReceipt === "guest",
+    clearReceipt() { lastReceipt = null; },
     async findRespondent(code) {
       await requireAdmin();
       const result = isRespondentCode(code) && responses.get(code);

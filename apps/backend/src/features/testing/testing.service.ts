@@ -14,9 +14,16 @@ import {
   RESPONDENT_CODE_LENGTH,
   RESPONDENT_CODE_PREFIX,
   respondentCodePattern,
+  parseDraft,
+  presentQuestionTotals,
   uuidPattern,
   wordFrequencies,
 } from "./testing-domain";
+import {
+  closedChoices,
+  GUEST_RECEIPT_MS,
+  guestSubmissionCloses,
+} from "./guest-testing-domain";
 import type {
   PublicTest,
   SavedTest,
@@ -76,12 +83,15 @@ function publicTest(
     slug,
     title: draft.title,
     durationMinutes: draft.durationMinutes,
+    ...(draft.participationMode === "guest"
+      ? { participationMode: "guest" as const }
+      : {}),
     blocks: showQuestions ? draft.blocks : [],
     ...(showQuestions && draft.wordCloud ? { wordCloud: draft.wordCloud } : {}),
   };
 }
 
-function presentRun(run: RunRow, showQuestions: boolean): TestRun {
+export function presentRun(run: RunRow, showQuestions: boolean): TestRun {
   const { id, test_id, started_at, deadline_at, snapshot } = run;
   return {
     id,
@@ -173,17 +183,54 @@ export class TestingService {
     return { id: row.id, ...draft };
   }
 
-  async getPublicTest(slug: string): Promise<PublicTest> {
+  async getPublicTest(slug: string, after?: string): Promise<PublicTest> {
     if (!uuidPattern.test(slug)) return missingTest();
     const run = await latestRun(this.db, slug);
-    if (run?.active) return publicTest(run.test_id, run.snapshot, false);
+    if (
+      run &&
+      run.id !== after &&
+      (run.active || run.snapshot.participationMode === "guest")
+    )
+      return publicTest(run.test_id, run.snapshot, false);
     const { id, ...draft } = await this.getTest(slug);
+    if (run && run.id !== after && draft.participationMode === "guest")
+      return publicTest(run.test_id, run.snapshot, false);
     return publicTest(id, draft, false);
   }
 
-  async getRun(slug: string): Promise<TestRun> {
+  async getGuestRun(slug: string, after?: string) {
     if (!uuidPattern.test(slug)) return missingTest();
     const run = await latestRun(this.db, slug);
+    if (!run || run.id === after) {
+      if ((await this.getTest(slug)).participationMode !== "guest")
+        throw apiError(409, "TEST_ACCESS_MODE_MISMATCH");
+      return { status: "waiting" as const };
+    }
+    if (run.snapshot.participationMode !== "guest")
+      throw apiError(409, "TEST_ACCESS_MODE_MISMATCH");
+    if (!run.active) {
+      const deadlineMs = guestSubmissionCloses(
+        run.deadline_at.getTime(),
+        run.finish_requested_at?.getTime(),
+      );
+      return Date.now() < deadlineMs
+        ? { status: "finishing" as const, runId: run.id, deadlineMs }
+        : { status: "closed" as const };
+    }
+    return {
+      status: run.finish_requested_at
+        ? ("finishing" as const)
+        : ("active" as const),
+      runId: run.id,
+      deadlineMs: submissionClosesAtMs(run),
+    };
+  }
+
+  async getRun(slug: string, forHost: boolean): Promise<TestRun> {
+    if (!uuidPattern.test(slug)) return missingTest();
+    const run = await latestRun(this.db, slug);
+    if (run?.snapshot.participationMode === "guest" && !forHost)
+      throw apiError(409, "TEST_ACCESS_MODE_MISMATCH");
     return run ? presentRun(run, false) : missingTest();
   }
 
@@ -197,12 +244,19 @@ export class TestingService {
       if (!row) return missingTest();
       const previous = await latestRun(db, slug);
       if (previous?.active) return presentRun(previous, true);
+      if (
+        previous?.snapshot.participationMode === "guest" &&
+        !previous.finish_requested_at &&
+        Date.now() < guestSubmissionCloses(previous.deadline_at.getTime())
+      )
+        throw apiError(409, "TEST_CLOSED");
+      const draft = parseDraft(row.draft);
       const id = randomUUID();
       const [run] = await db.$queryRaw<RunRow[]>`
         WITH launch AS (SELECT date_trunc('milliseconds', clock_timestamp()) AS started_at)
         INSERT INTO test_runs (id, test_id, snapshot, started_at, deadline_at)
-        SELECT ${id}::uuid, ${row.id}::uuid, ${JSON.stringify(row.draft)}::jsonb, launch.started_at,
-          launch.started_at + make_interval(mins => ${row.draft.durationMinutes}::integer)
+        SELECT ${id}::uuid, ${row.id}::uuid, ${JSON.stringify(draft)}::jsonb, launch.started_at,
+          launch.started_at + make_interval(mins => ${draft.durationMinutes}::integer)
         FROM launch
         RETURNING ${runColumns}
       `;
@@ -227,6 +281,12 @@ export class TestingService {
         RETURNING ${runColumns}
       `;
       if (!finished) throw apiError(409, "TEST_CLOSED");
+      if (finished.snapshot.participationMode === "guest") {
+        await db.$executeRaw`
+          UPDATE test_guest_attempts SET expires_at = ${new Date(submissionClosesAtMs(finished) + GUEST_RECEIPT_MS)}::timestamptz
+          WHERE run_id = ${runId}::uuid
+        `;
+      }
       return presentRun(finished, true);
     });
   }
@@ -243,6 +303,8 @@ export class TestingService {
         SELECT ${runColumns} FROM test_runs WHERE id = ${runId}::uuid FOR SHARE
       `;
       if (!run) return missingTest();
+      if (run.snapshot.participationMode === "guest")
+        throw apiError(409, "TEST_ACCESS_MODE_MISMATCH");
       if (run.finish_requested_at) throw apiError(409, "TEST_CLOSED");
       const [created] = await db.$queryRaw<{ id: string }[]>`
         INSERT INTO test_attempts (id, run_id, account_id, consent_version)
@@ -292,6 +354,8 @@ export class TestingService {
         FOR UPDATE OF attempts FOR SHARE OF runs
       `;
       if (!attempt) return missingTest();
+      if (attempt.snapshot.participationMode === "guest")
+        throw apiError(409, "TEST_ACCESS_MODE_MISMATCH");
       if (attempt.account_id !== accountId) throw apiError(403, "FORBIDDEN");
       if (attempt.consent_version !== consentVersion)
         throw apiError(400, "CONSENT_VERSION_INVALID");
@@ -338,6 +402,9 @@ export class TestingService {
       id: saved.id,
       title: run?.snapshot.title ?? saved.title,
       demo: false,
+      ...(run?.snapshot.participationMode === "guest"
+        ? { participationMode: "guest" as const }
+        : {}),
     };
     if (!run) return { ...header, status: "not_started" as const };
     if (run.active) {
@@ -345,6 +412,15 @@ export class TestingService {
       return run.finish_requested_at
         ? { ...header, status: "finishing" as const, deadlineMs }
         : { ...header, status: "running" as const, deadlineMs };
+    }
+    if (run.snapshot.participationMode === "guest") {
+      const deadlineMs = guestSubmissionCloses(
+        run.deadline_at.getTime(),
+        run.finish_requested_at?.getTime(),
+      );
+      if (Date.now() < deadlineMs)
+        return { ...header, status: "finishing" as const, deadlineMs };
+      return this.guestResults(run, header);
     }
     const submissions = await this.db.$queryRaw<SubmissionRow[]>`
       SELECT submissions.respondent_code, submissions.answers, submissions.words
@@ -374,6 +450,70 @@ export class TestingService {
       })),
       words,
       codes: submissions.map((submission) => submission.respondent_code),
+    };
+  }
+
+  private async guestResults(
+    run: RunRow,
+    header: { id: string; title: string; demo: boolean },
+  ) {
+    const [{ submitted, counts: rows } = { submitted: 0, counts: [] }] =
+      await this.db.$transaction(async (db) => {
+        await db.$queryRaw`
+          SELECT id FROM test_runs WHERE id = ${run.id}::uuid FOR NO KEY UPDATE
+        `;
+        return db.$queryRaw<
+          {
+            submitted: number;
+            counts: {
+              block_id: string;
+              question_id: string;
+              choice: string;
+              count: number;
+            }[];
+          }[]
+        >`
+        SELECT totals.submitted, COALESCE(
+          jsonb_agg(to_jsonb(counts) - 'run_id') FILTER (WHERE counts.run_id IS NOT NULL),
+          '[]'::jsonb
+        ) AS counts
+        FROM test_guest_totals totals
+        LEFT JOIN test_guest_counts counts USING (run_id)
+        WHERE totals.run_id = ${run.id}::uuid
+        GROUP BY totals.submitted
+        `;
+      });
+    const counts = new Map(
+      rows.map((row) => [
+        `${row.block_id}/${row.question_id}/${row.choice}`,
+        row.count,
+      ]),
+    );
+    return {
+      ...header,
+      participationMode: "guest" as const,
+      status: "finished" as const,
+      submitted,
+      showWordCloud: false,
+      codes: [],
+      words: [],
+      blocks: run.snapshot.blocks.map(({ id, questions }) => ({
+        id,
+        questions: questions.map((question) => {
+          if (question.type === "open")
+            throw apiError(409, "TEST_ACCESS_MODE_MISMATCH");
+          const choices = closedChoices(question);
+          const totals = choices.map(
+            (choice) => counts.get(`${id}/${question.id}/${choice}`) ?? 0,
+          );
+          return presentQuestionTotals(
+            question,
+            choices,
+            totals,
+            submitted - totals.reduce((sum, count) => sum + count, 0),
+          );
+        }),
+      })),
     };
   }
 

@@ -2,11 +2,15 @@ import {
   Body,
   Controller,
   Get,
+  Header,
+  Headers,
   HttpCode,
   Param,
   Post,
   Put,
+  Query,
   Req,
+  Res,
   UseGuards,
 } from "@nestjs/common";
 import { CommandBus, QueryBus } from "@nestjs/cqrs";
@@ -17,6 +21,15 @@ import {
   type SessionRequest,
 } from "../../common/guards/session.guard";
 import { SESSION_COOKIE } from "../auth/auth-input";
+import type { Response } from "express";
+import { config } from "../../config/app.config";
+import { guestCookie, guestToken } from "./guest-testing-cookie";
+import {
+  assertGuestAttemptBody,
+  parseGuestSubmission,
+} from "./guest-testing-domain";
+import type { GuestTestingService } from "./guest-testing.service";
+import { presentRun } from "./testing.service";
 import {
   parseConsent,
   parseDraft,
@@ -87,15 +100,76 @@ export class TestsController {
   ) {}
 
   @Get(":slug")
-  get(@Param("slug") slug: string) {
-    return this.queries.execute(new TestingQuery({ kind: "public", slug }));
+  get(@Param("slug") slug: string, @Query("after") after?: string) {
+    return this.queries.execute(
+      new TestingQuery({ kind: "public", slug, after }),
+    );
+  }
+
+  @Get(":slug/guest/run")
+  @Header("Cache-Control", "no-store")
+  guestRun(@Param("slug") slug: string, @Query("after") after?: string) {
+    return this.queries.execute(
+      new TestingQuery({ kind: "guest-run", slug, after }),
+    );
+  }
+
+  @Post("guest/runs/:runId/attempt")
+  @Header("Cache-Control", "no-store")
+  async beginGuest(
+    @Param("runId") runId: string,
+    @Headers("cookie") cookie: string | undefined,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    assertGuestAttemptBody(body);
+    const result = await this.commands.execute<
+      TestingCommand,
+      Awaited<ReturnType<GuestTestingService["beginAttempt"]>>
+    >(
+      new TestingCommand({
+        kind: "begin-guest",
+        runId,
+        token: guestToken(cookie),
+      }),
+    );
+    if (result.status === "submitted") return result;
+    response.setHeader(
+      "Set-Cookie",
+      guestCookie(runId, result.token, result.expiresAt, config.secureCookie),
+    );
+    return { status: result.status, run: presentRun(result.run, true) };
+  }
+
+  @Post("guest/runs/:runId/submission")
+  @Header("Cache-Control", "no-store")
+  @HttpCode(204)
+  submitGuest(
+    @Param("runId") runId: string,
+    @Headers("cookie") cookie: string | undefined,
+    @Body() body: unknown,
+  ) {
+    return this.commands.execute(
+      new TestingCommand({
+        kind: "submit-guest",
+        runId,
+        token: guestToken(cookie),
+        submission: parseGuestSubmission(body),
+      }),
+    );
   }
 
   @Get(":slug/run")
   @ApiCookieAuth(SESSION_COOKIE)
   @UseGuards(SessionGuard)
-  run(@Param("slug") slug: string) {
-    return this.queries.execute(new TestingQuery({ kind: "run", slug }));
+  run(@Param("slug") slug: string, @Req() request: SessionRequest) {
+    return this.queries.execute(
+      new TestingQuery({
+        kind: "run",
+        slug,
+        forHost: request.user.role === "admin",
+      }),
+    );
   }
 
   @Post("runs/:runId/attempts")

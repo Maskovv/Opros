@@ -3,6 +3,7 @@ import { apiError, validate } from "../../common/api-error";
 
 const MAX_BLOCKS = 10;
 const MAX_QUESTIONS_IN_BLOCK = 5;
+export const MAX_TEST_ANSWERS = MAX_BLOCKS * MAX_QUESTIONS_IN_BLOCK;
 const MIN_DURATION_MINUTES = 1;
 const MAX_DURATION_MINUTES = 15;
 const MAX_CLOUD_WORDS = 3;
@@ -67,17 +68,32 @@ const draftSchema = z
       .min(MIN_DURATION_MINUTES)
       .max(MAX_DURATION_MINUTES),
     showWordCloud: z.boolean(),
+    participationMode: z.enum(["account", "guest"]).default("account"),
     wordCloud: z.strictObject({ prompt: text }).optional(),
     blocks: z.array(blockSchema).min(1).max(MAX_BLOCKS).refine(uniqueIds),
   })
   .refine(
     ({ blocks, showWordCloud, wordCloud }) =>
       !wordCloud || (showWordCloud && blocks.length < MAX_BLOCKS),
+  )
+  .refine(
+    ({ participationMode, showWordCloud, blocks }) =>
+      participationMode !== "guest" ||
+      (!showWordCloud &&
+        blocks.every(({ questions }) =>
+          questions.every(
+            (question) =>
+              question.type === "rating" ||
+              (question.type === "yes_no" &&
+                !question.allowOther &&
+                !question.allowExplanation),
+          ),
+        )),
   );
 
 export type Question = z.infer<typeof questionSchema>;
 export type TestBlock = z.infer<typeof blockSchema>;
-export type TestDraft = z.infer<typeof draftSchema>;
+export type TestDraft = z.input<typeof draftSchema>;
 export type SavedTest = TestDraft & { id: string };
 export type PublicTest = Omit<TestDraft, "showWordCloud"> & { slug: string };
 export type TestRun = {
@@ -248,7 +264,7 @@ export function aggregateQuestion(
   question: Question,
   submissions: TestAnswer[][],
 ) {
-  const { id, text, type } = question;
+  const { id, type } = question;
   const keys =
     type === "open"
       ? ["answered", "skipped"]
@@ -274,6 +290,16 @@ export function aggregateQuestion(
     }
   }
   if (type === "open") counts[1] = skipped;
+  return presentQuestionTotals(question, keys, counts, skipped);
+}
+
+export function presentQuestionTotals(
+  question: Question,
+  keys: string[],
+  counts: number[],
+  skipped: number,
+) {
+  const { id, text, type } = question;
   const percents = distribution(counts);
   const categories = keys.map((key, index) => ({
     key,

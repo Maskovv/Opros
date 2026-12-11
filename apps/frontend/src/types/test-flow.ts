@@ -1,9 +1,9 @@
 import type { z } from "zod";
-import type { respondentResultSchema, testAnswerSchema, testSubmissionSchema } from "../schemas/test-flow";
+import type { guestAttemptSchema, guestRunSchema, guestSubmissionSchema, respondentResultSchema, testAnswerSchema, testSubmissionSchema } from "../schemas/test-flow";
 import type { TestBlock, TestDraft } from "./test-builder";
 import type { TestResults } from "./results";
 
-export interface PublicTest extends Pick<TestDraft, "title" | "durationMinutes"> {
+export interface PublicTest extends Pick<TestDraft, "title" | "durationMinutes" | "participationMode"> {
   slug: string;
   blocks: TestBlock[];
   wordCloud?: { prompt: string };
@@ -19,10 +19,17 @@ export type TestRun = {
   submissionClosesAtMs?: number;
 };
 export type TestAttempt = { id: string; run: TestRun };
+export type GuestRun = z.infer<typeof guestRunSchema>;
+export type GuestAttempt = z.infer<typeof guestAttemptSchema>;
+export type GuestSubmission = z.infer<typeof guestSubmissionSchema>;
 export type RecentRespondent = { runId: string | null; testTitle: string; code: string };
 
 export interface TestFlowApi {
-  getTest(slug: string): Promise<PublicTest | null>;
+  getTest(slug: string, after?: string): Promise<PublicTest | null>;
+  getGuestRun(slug: string, after?: string): Promise<GuestRun>;
+  beginGuestAttempt(runId: string): Promise<GuestAttempt>;
+  submitGuest(runId: string, input: GuestSubmission): Promise<void>;
+  hasGuestReceipt(): boolean;
   getRun(slug: string): Promise<TestRun | null>;
   getResults(testId: string): Promise<TestResults | null>;
   startRun(slug: string): Promise<TestRun>;

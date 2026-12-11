@@ -14,16 +14,17 @@ import { legal } from "../../content/legal";
 import { testFlowText as text } from "../../content/test-flow";
 import { getEmoji } from "../../lib/emoji";
 import {
-  hasRepeatedCloudWords, isValidTestAnswer, normalizeCloudWord, validateBlockAnswers, wordCloudWordSchema, wordCloudWordsSchema,
+  guestSubmissionSchema, hasRepeatedCloudWords, isValidTestAnswer, normalizeCloudWord, validateBlockAnswers, wordCloudWordSchema, wordCloudWordsSchema,
 } from "../../schemas/test-flow";
 import type { Question } from "../../types/questions";
-import type { PublicTest, TestAnswer, TestAttempt as StartedAttempt, TestFlowApi, TestSubmission } from "../../types/test-flow";
+import type { PublicTest, TestAnswer, TestFlowApi, TestRun, TestSubmission } from "../../types/test-flow";
 import { common } from "../../content/common";
 import { SessionFailure } from "../auth/protected-content";
 import { authPagePath, roleHome, testReturnPath } from "../auth/route-access";
 import { BackLink } from "../admin/back-link";
 import { useSession } from "../auth/session";
 import { createAttemptSubmission, getRemainingSeconds } from "./attempt-state";
+import { GuestTestEntry } from "./guest-test-entry";
 
 export function TestRunner({ slug }: { slug: string }) {
   const pathname = usePathname();
@@ -31,12 +32,27 @@ export function TestRunner({ slug }: { slug: string }) {
   const marker = useSearchParams().get(PREVIOUS_TEST_RUN_PARAM);
   if (!pathname.startsWith(`${PUBLIC_TEST_PATH}/`) || params.slug !== slug) return null;
   const after = marker && isTestRunId(marker) ? marker : undefined;
-  return <TestAccess key={`${slug}:${after ?? ""}`} slug={slug} after={after} api={testFlowApi} />;
+  return <TestEntry key={`${slug}:${after ?? ""}`} slug={slug} after={after} api={testFlowApi} />;
 }
 
-function TestAccess({ slug, api, after }: { slug: string; api: TestFlowApi; after?: string }) {
+function TestEntry({ slug, api, after }: { slug: string; api: TestFlowApi; after?: string }) {
+  const query = useQuery({ queryKey: ["public-test", slug, after], queryFn: () => api.getTest(slug, after),
+    retry: false, refetchInterval: 1000 });
+  if (query.isPending) return <section className="panel" role="status">{text.loading}</section>;
+  if (query.isError && !query.data) return <section className="panel">
+    <h1>{text.title}</h1><p role="alert">{text.loadFailure}</p>
+    <button type="button" className="btn-primary" onClick={() => void query.refetch()}>{text.retry}</button>
+  </section>;
+  if (!query.data) return <section className="panel"><h1>{text.title}</h1><p>{text.unavailable}</p></section>;
+  return query.data.participationMode === "guest"
+    ? <div className="public-test-layout"><GuestTestEntry slug={slug} api={api} after={after}
+      renderAttempt={(run, nickname) => <TestAttempt api={api} run={run} guestNickname={nickname} backHref="/" />} /></div>
+    : <TestAccess test={query.data} api={api} after={after} />;
+}
+
+function TestAccess({ test, api, after }: { test: PublicTest; api: TestFlowApi; after?: string }) {
   const session = useSession(true);
-  const next = testReturnPath(testEntryPath(slug, after));
+  const next = testReturnPath(testEntryPath(test.slug, after));
   if (!next) return <section className="panel"><h1>{text.title}</h1><p>{text.unavailable}</p></section>;
   if (session.isPending) return <section className="panel" role="status">{common.loading}</section>;
   if (session.isError) return <SessionFailure retry={() => { void session.refetch(); }} />;
@@ -46,21 +62,8 @@ function TestAccess({ slug, api, after }: { slug: string; api: TestFlowApi; afte
     <Link className="btn-primary test-flow-sign-in" href={authPagePath("/login", next)}>{text.signIn}</Link>
   </section>;
   return <div className="public-test-layout">
-    <TestLoader key={session.data.user.id} slug={slug} api={api} after={after} backHref={roleHome(session.data.user.role)} />
+    <TestStart key={session.data.user.id} test={test} api={api} after={after} backHref={roleHome(session.data.user.role)} />
   </div>;
-}
-
-function TestLoader({ slug, api, after, backHref }: { slug: string; api: TestFlowApi; after?: string; backHref: string }) {
-  const query = useQuery({ queryKey: ["public-test", slug], queryFn: () => api.getTest(slug),
-    retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false });
-  if (query.isPending) return <section className="panel" role="status">{text.loading}</section>;
-  if (query.isError) return <section className="panel">
-    <BackLink href={backHref}>{common.back}</BackLink>
-    <h1>{text.title}</h1><p role="alert">{text.loadFailure}</p>
-    <button type="button" className="btn-primary" onClick={() => void query.refetch()}>{text.retry}</button>
-  </section>;
-  if (!query.data) return <section className="panel"><BackLink href={backHref}>{common.back}</BackLink><h1>{text.title}</h1><p>{text.unavailable}</p></section>;
-  return <TestStart test={query.data} api={api} after={after} backHref={backHref} />;
 }
 
 function TestStart({ test, api, after, backHref }: { test: PublicTest; api: TestFlowApi; after?: string; backHref: string }) {
@@ -92,7 +95,7 @@ function TestStart({ test, api, after, backHref }: { test: PublicTest; api: Test
     return () => window.clearTimeout(timeout);
   }, [ready, consent, runId, closed, join.isIdle]);
 
-  if (attempt) return <TestAttempt api={api} attempt={attempt} version={version} backHref={backHref} />;
+  if (attempt) return <TestAttempt api={api} run={attempt.run} account={{ attemptId: attempt.id, version }} backHref={backHref} />;
   if (join.error instanceof ApiError && join.error.code === "TEST_ALREADY_SUBMITTED") return <AlreadySubmitted />;
   if (ready && !closed && !join.isError) return <section className="panel test-flow-panel test-waiting-panel" role="status">
     <h1>{text.waitingTitle}</h1><p>{text.waitingWithConsent}</p>
@@ -144,10 +147,10 @@ function AlreadySubmitted() {
   </section>;
 }
 
-function TestAttempt({ api, attempt, version, backHref }: {
-  api: TestFlowApi; attempt: StartedAttempt; version: string; backHref: string;
+function TestAttempt({ api, run: snapshot, account, guestNickname, backHref }: {
+  api: TestFlowApi; run: TestRun; account?: { attemptId: string; version: string }; guestNickname?: string; backHref: string;
 }) {
-  const { test, id: runId, deadlineMs: deadline } = attempt.run;
+  const { test, id: runId, deadlineMs: deadline } = snapshot;
   const router = useRouter();
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<TestAnswer[]>([]);
@@ -156,7 +159,9 @@ function TestAttempt({ api, attempt, version, backHref }: {
   const [invalid, setInvalid] = useState<string[]>([]);
   const [remaining, setRemaining] = useState(() => getRemainingSeconds(deadline, Date.now()));
   const [status, setStatus] = useState<"idle" | "sending" | "error" | "already-submitted">("idle");
-  const [send] = useState(() => createAttemptSubmission(api.submit));
+  const [send] = useState(() => createAttemptSubmission((input: Pick<TestSubmission, "reason" | "answers" | "words">) => account
+    ? api.submit({ ...input, slug: test.slug, runId, attemptId: account.attemptId, consent: true, consentVersion: account.version })
+    : api.submitGuest(runId, guestSubmissionSchema.parse({ reason: input.reason, answers: input.answers }))));
   const active = useRef(false);
   const hostSendAttempted = useRef(false);
   const progress = useRef<HTMLHeadingElement>(null);
@@ -167,10 +172,21 @@ function TestAttempt({ api, attempt, version, backHref }: {
   const last = index === total - 1;
   const run = useQuery({ queryKey: ["test-run", test.slug], queryFn: () => api.getRun(test.slug),
     retry: false, refetchInterval: 1000, refetchIntervalInBackground: true,
-    refetchOnWindowFocus: "always", enabled: status !== "sending" && status !== "already-submitted" });
-  const finishing = (run.data?.id === runId && run.data.finishRequestedAtMs !== undefined)
-    || attempt.run.finishRequestedAtMs !== undefined;
-  const finishDeadline = run.data?.id === runId ? run.data.submissionClosesAtMs : undefined;
+    refetchOnWindowFocus: "always", enabled: !!account && status !== "sending" && status !== "already-submitted" });
+  const guestRun = useQuery({ queryKey: ["guest-active-run", test.slug, runId], queryFn: () => api.getGuestRun(test.slug),
+    retry: false, refetchInterval: 1000, refetchIntervalInBackground: true,
+    refetchOnWindowFocus: "always", enabled: !account && status !== "sending" && status !== "already-submitted" });
+  const guestPhase = guestRun.data;
+  const guestClosed = !account && (
+    (guestRun.error instanceof ApiError && guestRun.error.code === "TEST_ACCESS_MODE_MISMATCH")
+    || (guestPhase && "runId" in guestPhase && guestPhase.runId !== runId)
+    || guestPhase?.status === "closed"
+  );
+  const guestFinishing = guestPhase?.status === "finishing" && guestPhase.runId === runId
+    && guestPhase.deadlineMs <= deadline ? guestPhase : undefined;
+  const finishDeadline = guestFinishing?.deadlineMs ?? (run.data?.id === runId ? run.data.submissionClosesAtMs : undefined)
+    ?? snapshot.submissionClosesAtMs;
+  const finishing = finishDeadline !== undefined;
 
   useEffect(() => {
     active.current = true;
@@ -191,7 +207,7 @@ function TestAttempt({ api, attempt, version, backHref }: {
     }
     try {
       await send({
-        slug: test.slug, runId, attemptId: attempt.id, consent: true, consentVersion: version, reason,
+        reason,
         ...(words.size ? { words: Array.from(words.values()) } : {}),
         answers: answers.filter((answer) => {
           const question = test.blocks.find(({ id }) => id === answer.blockId)
@@ -208,7 +224,7 @@ function TestAttempt({ api, attempt, version, backHref }: {
   const tick = useEffectEvent(() => {
     const seconds = getRemainingSeconds(finishDeadline ?? deadline, Date.now());
     setRemaining(seconds);
-    if (status === "sending" || status === "already-submitted") return;
+    if (guestClosed || status === "sending" || status === "already-submitted") return;
     if (finishing && !hostSendAttempted.current && seconds > 0) void submit("host_finish");
     else if (!finishing && !seconds && status === "idle") void submit("expired");
   });
@@ -268,10 +284,14 @@ function TestAttempt({ api, attempt, version, backHref }: {
   }
 
   if (status === "already-submitted") return <AlreadySubmitted />;
+  if (guestClosed && status !== "sending") return <section className="panel test-flow-panel">
+    <h1>{test.title}</h1><p role="status">{text.closed}</p>
+  </section>;
   const clock = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`;
   return <section className="panel test-flow-panel">
     <BackLink href={backHref}>{common.back}</BackLink>
     <h1>{test.title}</h1>
+    {guestNickname && <p className="support">{guestNickname}</p>}
     <div className="test-flow-progress">
       <h2 ref={progress} tabIndex={-1}>{wordQuestion ? text.wordsTitle : text.block(index + 1, total)}</h2>
       <span role="timer" className={remaining < 60 ? "error" : "support"}>{text.remaining} {clock}</span>
@@ -340,8 +360,9 @@ function QuestionField({ question, blockId, answer, invalid, change }: {
       <div className="test-flow-scale">
         {(question.allowOther ? ["yes", "no", "other"] as const : ["yes", "no"] as const).map((value) =>
           <button type="button" className="btn-secondary" aria-pressed={choice?.value === value} key={value}
-            onClick={() => change({ ...base, type: "yes_no", value, explanation: choice?.explanation,
-              other: value === "other" ? choice?.other : undefined })}>{text.choices[value]}</button>)}
+            onClick={() => change({ ...base, type: "yes_no", value,
+              ...(choice?.explanation ? { explanation: choice.explanation } : {}),
+              ...(value === "other" && choice?.other ? { other: choice.other } : {}) })}>{text.choices[value]}</button>)}
       </div>
       {choice?.value === "other" && <label className="field">{text.other}
         <textarea aria-invalid={missingOther} aria-describedby={missingOther ? error : undefined}

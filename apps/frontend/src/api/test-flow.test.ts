@@ -6,6 +6,17 @@ import { DEMO_RESULTS_ID } from "../config/results";
 import { MOCK_CONSENT_VERSION } from "../config/auth";
 import type { TestFlowApi, TestSubmission } from "../types/test-flow";
 import type { Role } from "../types/auth";
+import { createTestFlowApi } from "./test-flow";
+
+test("guest submissions send answers through their own route without account or consent data", async () => {
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+  const api = createTestFlowApi(fetcher);
+  const payload = { reason: "expired" as const, answers: [] };
+  await api.submitGuest("run", payload);
+  expect(fetcher.mock.calls[0]?.[0]).toBe("/api/tests/guest/runs/run/submission");
+  expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual(payload);
+  expect(api.hasGuestReceipt()).toBe(true);
+});
 
 const session = (role: Role) => ({ user: { role, id: role } });
 const adminSession = async () => session("admin");
