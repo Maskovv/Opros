@@ -63,6 +63,89 @@ const singleChoiceDraft = {
   ],
 };
 
+const multiQuestion = {
+  id: questionId,
+  type: "multiple_choice",
+  text: "Какие форматы подходят?",
+  options,
+};
+const multiAnswer = {
+  type: "multiple_choice",
+  blockId,
+  questionId,
+  value: options.map(({ id }) => id),
+};
+
+void test("validates multiple-choice answers against the snapshot in both modes", () => {
+  const accountPayload = {
+    slug: blockId,
+    runId: blockId,
+    attemptId: questionId,
+    consent: true,
+    consentVersion: "test-v1",
+    reason: "manual",
+  };
+  for (const participationMode of ["account", "guest"]) {
+    const { blocks } = parseDraft({
+      ...singleChoiceDraft,
+      participationMode,
+      blocks: [{ id: blockId, questions: [multiQuestion] }],
+    });
+    const parse = (answers: unknown[]) =>
+      participationMode === "guest"
+        ? parseGuestSubmission({ reason: "manual", answers }).answers
+        : parseSubmission({ ...accountPayload, answers }).answers;
+    assert.deepEqual(parse([multiAnswer])[0], multiAnswer);
+    assert.doesNotThrow(() =>
+      assertSubmissionAnswers(blocks, parse([multiAnswer]), "manual"),
+    );
+    assert.throws(() => parse([{ ...multiAnswer, value: [] }]));
+    assert.throws(() =>
+      parse([
+        { ...multiAnswer, value: [options[0].id, options[0].id.toUpperCase()] },
+      ]),
+    );
+    assert.throws(() =>
+      assertSubmissionAnswers(
+        blocks,
+        parse([{ ...multiAnswer, value: [blockId] }]),
+        "manual",
+      ),
+    );
+    assert.throws(() => assertSubmissionAnswers(blocks, [], "manual"));
+    assert.doesNotThrow(() => assertSubmissionAnswers(blocks, [], "expired"));
+  }
+});
+
+void test("multiple-choice statistics count each participant once in the denominator", () => {
+  const { blocks } = parseDraft({
+    ...singleChoiceDraft,
+    blocks: [{ id: blockId, questions: [multiQuestion] }],
+  });
+  const answer = { ...multiAnswer, type: "multiple_choice" as const };
+  const [question] = blocks[0].questions;
+  const result = aggregateQuestion(blockId, question, [
+    [answer],
+    [{ ...answer, value: [options[0].id] }],
+    [],
+  ]);
+  assert.equal(result.skipped, 1);
+  assert.deepEqual(
+    result.categories.map(({ count, percent }) => [count, percent]),
+    [
+      [2, 100],
+      [1, 50],
+      [1, 50],
+    ],
+  );
+  assert.deepEqual(
+    aggregateQuestion(blockId, question, [[]]).categories.map(
+      ({ percent }) => percent,
+    ),
+    [0, 0, 0],
+  );
+});
+
 void test("keeps single-choice options in account and guest snapshots", () => {
   for (const participationMode of ["account", "guest"]) {
     assert.deepEqual(

@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { apiError, validate } from "../../common/api-error";
-import { singleChoiceOptionsSchema } from "../questions/questions-input";
+import {
+  MAX_CHOICE_OPTIONS,
+  singleChoiceOptionsSchema,
+} from "../questions/questions-input";
 
 const MAX_BLOCKS = 10;
 const MAX_QUESTIONS_IN_BLOCK = 5;
@@ -39,6 +42,11 @@ const questionSchema = z.discriminatedUnion("type", [
   z.strictObject({
     ...questionKey,
     type: z.literal("single_choice"),
+    options: singleChoiceOptionsSchema,
+  }),
+  z.strictObject({
+    ...questionKey,
+    type: z.literal("multiple_choice"),
     options: singleChoiceOptionsSchema,
   }),
   z.strictObject({
@@ -91,6 +99,7 @@ const draftSchema = z
             (question) =>
               question.type === "rating" ||
               question.type === "single_choice" ||
+              question.type === "multiple_choice" ||
               question.type === "open" ||
               (question.type === "yes_no" &&
                 !question.allowOther &&
@@ -116,6 +125,12 @@ export type TestRun = {
 };
 
 const answerKey = { blockId: id, questionId: id };
+export const multipleChoiceValuesSchema = z
+  .array(id)
+  .min(1)
+  .max(MAX_CHOICE_OPTIONS)
+  .refine((values) => new Set(values).size === values.length);
+
 const answerSchema = z
   .discriminatedUnion("type", [
     z.strictObject({ ...answerKey, type: z.literal("open"), value: text }),
@@ -123,6 +138,11 @@ const answerSchema = z
       ...answerKey,
       type: z.literal("single_choice"),
       value: id,
+    }),
+    z.strictObject({
+      ...answerKey,
+      type: z.literal("multiple_choice"),
+      value: multipleChoiceValuesSchema,
     }),
     z.strictObject({
       ...answerKey,
@@ -216,6 +236,10 @@ function validAnswer(question: Question, answer: TestAnswer) {
     return answer.value <= question.scale;
   if (question.type === "single_choice" && answer.type === "single_choice")
     return question.options.some(({ id }) => id === answer.value);
+  if (question.type === "multiple_choice" && answer.type === "multiple_choice")
+    return answer.value.every((value) =>
+      question.options.some(({ id }) => id === value),
+    );
   if (question.type === "yes_no" && answer.type === "yes_no") {
     return (
       (answer.value !== "other" || question.allowOther) &&
@@ -283,10 +307,16 @@ export function questionCategoryKeys(question: Question): string[] {
         String(index + 1),
       );
     case "single_choice":
+    case "multiple_choice":
       return question.options.map(({ id }) => id);
     case "yes_no":
       return question.allowOther ? ["yes", "no", "other"] : ["yes", "no"];
   }
+}
+
+export function answerCategoryKeys(answer: TestAnswer): string[] {
+  if (answer.type === "multiple_choice") return answer.value;
+  return [answer.type === "open" ? "answered" : String(answer.value)];
 }
 
 export function aggregateQuestion(
@@ -303,15 +333,19 @@ export function aggregateQuestion(
       (item) => item.blockId === blockId && item.questionId === id,
     );
     if (answer && validAnswer(question, answer)) {
-      counts[
-        keys.indexOf(type === "open" ? "answered" : String(answer.value))
-      ]++;
+      for (const key of answerCategoryKeys(answer)) counts[keys.indexOf(key)]++;
     } else {
       skipped++;
     }
   }
   if (type === "open") counts[1] = skipped;
-  return presentQuestionTotals(question, keys, counts, skipped);
+  return presentQuestionTotals(
+    question,
+    keys,
+    counts,
+    skipped,
+    submissions.length - skipped,
+  );
 }
 
 export function presentQuestionTotals(
@@ -319,10 +353,19 @@ export function presentQuestionTotals(
   keys: string[],
   counts: number[],
   skipped: number,
+  answered: number,
 ) {
   const { id, text, type } = question;
-  const percents = distribution(counts);
-  if (question.type === "single_choice") {
+  const percents =
+    type === "multiple_choice"
+      ? counts.map((count) =>
+          answered ? Math.round((count * 100) / answered) : 0,
+        )
+      : distribution(counts);
+  if (
+    question.type === "single_choice" ||
+    question.type === "multiple_choice"
+  ) {
     return {
       id,
       text,

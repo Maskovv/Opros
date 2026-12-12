@@ -505,10 +505,19 @@ export class TestingService {
           const totals = choices.map(
             (choice) => counts.get(`${id}/${question.id}/${choice}`) ?? 0,
           );
-          const skipped =
-            submitted - totals.reduce((sum, count) => sum + count, 0);
+          const answered =
+            question.type === "multiple_choice"
+              ? (counts.get(`${id}/${question.id}/answered`) ?? 0)
+              : totals.reduce((sum, count) => sum + count, 0);
+          const skipped = submitted - answered;
           if (question.type === "open") totals[1] = skipped;
-          return presentQuestionTotals(question, choices, totals, skipped);
+          return presentQuestionTotals(
+            question,
+            choices,
+            totals,
+            skipped,
+            answered,
+          );
         }),
       })),
     };
