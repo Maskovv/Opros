@@ -493,6 +493,7 @@ export class TestingService {
       ...header,
       participationMode: "guest" as const,
       status: "finished" as const,
+      runId: run.id,
       submitted,
       showWordCloud: false,
       codes: [],
@@ -500,21 +501,70 @@ export class TestingService {
       blocks: run.snapshot.blocks.map(({ id, questions }) => ({
         id,
         questions: questions.map((question) => {
-          if (question.type === "open")
-            throw apiError(409, "TEST_ACCESS_MODE_MISMATCH");
           const choices = questionCategoryKeys(question);
           const totals = choices.map(
             (choice) => counts.get(`${id}/${question.id}/${choice}`) ?? 0,
           );
-          return presentQuestionTotals(
-            question,
-            choices,
-            totals,
-            submitted - totals.reduce((sum, count) => sum + count, 0),
-          );
+          const skipped =
+            submitted - totals.reduce((sum, count) => sum + count, 0);
+          if (question.type === "open") totals[1] = skipped;
+          return presentQuestionTotals(question, choices, totals, skipped);
         }),
       })),
     };
+  }
+
+  async guestOpenAnswers(
+    {
+      id,
+      runId,
+      blockId,
+      questionId,
+    }: { id: string; runId: string; blockId: string; questionId: string },
+    { page, pageSize }: { page: number; pageSize: number },
+  ) {
+    if (
+      ![id, runId, blockId, questionId].every((value) =>
+        uuidPattern.test(value),
+      )
+    )
+      return missingTest();
+    return this.db.$transaction(async (db) => {
+      const [run] = await db.$queryRaw<RunRow[]>`
+        SELECT ${runColumns} FROM test_runs
+        WHERE id = ${runId}::uuid AND test_id = ${id}::uuid
+        FOR NO KEY UPDATE
+      `;
+      const question = run?.snapshot.blocks
+        .find((block) => block.id === blockId.toLowerCase())
+        ?.questions.find((item) => item.id === questionId.toLowerCase());
+      if (
+        run?.snapshot.participationMode !== "guest" ||
+        question?.type !== "open"
+      )
+        return missingTest();
+      const closesAt = guestSubmissionCloses(
+        run.deadline_at.getTime(),
+        run.finish_requested_at?.getTime(),
+      );
+      const [{ now_ms }] = await db.$queryRaw<{ now_ms: number }[]>`
+        SELECT EXTRACT(EPOCH FROM clock_timestamp())::double precision * 1000 AS now_ms
+      `;
+      if (now_ms < closesAt) throw apiError(409, "TEST_RESULTS_PENDING");
+      const where = Prisma.sql`run_id = ${runId}::uuid AND block_id = ${blockId}::uuid AND question_id = ${questionId}::uuid`;
+      const [{ total }] = await db.$queryRaw<{ total: number }[]>`
+        SELECT COUNT(*)::int AS total FROM test_guest_open_answers WHERE ${where}
+      `;
+      const offset = (page - 1) * pageSize;
+      const items =
+        offset >= total
+          ? []
+          : await db.$queryRaw<{ text: string }[]>`
+        SELECT text FROM test_guest_open_answers WHERE ${where}
+        ORDER BY id LIMIT ${pageSize} OFFSET ${offset}
+      `;
+      return { items, total, page, pageSize };
+    });
   }
 
   async recentRespondents() {

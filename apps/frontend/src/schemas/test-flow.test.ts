@@ -2,6 +2,16 @@ import { expect, test } from "vitest";
 import { guestSubmissionSchema, testSubmissionSchema, validateBlockAnswers } from "./test-flow";
 import type { PublicTest, TestAnswer } from "../types/test-flow";
 
+test("guest open answers keep line breaks and reject blank or oversized text", () => {
+  const answer = { blockId: "block", questionId: "question", type: "open", value: "  Живой пример\nи разбор  " };
+  const payload = { reason: "manual", answers: [answer] };
+  expect(guestSubmissionSchema.parse(payload).answers).toEqual([{ ...answer, value: "Живой пример\nи разбор" }]);
+  expect(guestSubmissionSchema.safeParse({ ...payload, answers: [{ ...answer, value: "я".repeat(100) }] }).success).toBe(true);
+  for (const value of ["   ", "я".repeat(101), "текст\ud800"]) {
+    expect(guestSubmissionSchema.safeParse({ ...payload, answers: [{ ...answer, value }] }).success).toBe(false);
+  }
+});
+
 const rating = { id: "d833a997-72ef-48da-b912-d8f268a48052", type: "rating", text: "Оценка", scale: 5 } as const;
 const testData: PublicTest = {
   slug: "demo", title: "Демо", durationMinutes: 5,

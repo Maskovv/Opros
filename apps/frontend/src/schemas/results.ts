@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_QUESTIONS_PER_BLOCK, MAX_TEST_BLOCKS, RATING_SCALE_VALUES } from "../config/limits";
+import { MAX_ADMIN_PAGE_SIZE, MAX_GUEST_OPEN_ANSWER_LENGTH, MAX_QUESTIONS_PER_BLOCK, MAX_TEST_BLOCKS, RATING_SCALE_VALUES } from "../config/limits";
 import { isRespondentCode } from "../lib/respondent-code";
 
 const text = z.string().trim().min(1);
@@ -18,6 +18,12 @@ export const questionResultSchema = z.discriminatedUnion("type", [
 ]);
 
 export const wordFrequencySchema = z.strictObject({ word: text, count: z.int().positive() });
+export const guestOpenAnswersSchema = z.strictObject({
+  items: z.array(z.strictObject({ text: z.string().min(1).max(MAX_GUEST_OPEN_ANSWER_LENGTH) })).max(MAX_ADMIN_PAGE_SIZE),
+  total: z.int().nonnegative(),
+  page: z.int().positive(),
+  pageSize: z.int().positive().max(MAX_ADMIN_PAGE_SIZE),
+});
 
 const header = { id: text, title: text, demo: z.boolean(), participationMode: z.enum(["account", "guest"]).optional() };
 export const testResultsSchema = z.discriminatedUnion("status", [
@@ -27,6 +33,7 @@ export const testResultsSchema = z.discriminatedUnion("status", [
   z.strictObject({
     ...header,
     status: z.literal("finished"),
+    runId: text.optional(),
     submitted: z.int().nonnegative(),
     blocks: z.array(z.strictObject({ id: text, questions: z.array(questionResultSchema).min(1).max(MAX_QUESTIONS_PER_BLOCK) }))
       .min(1).max(MAX_TEST_BLOCKS),

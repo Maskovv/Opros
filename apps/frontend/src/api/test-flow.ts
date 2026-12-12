@@ -2,7 +2,7 @@ import type { ZodType } from "zod";
 import { apiPaths } from "../config/api-paths";
 import { useAuthMocks } from "../config/auth";
 import { createMockTestFlow } from "../mocks/test-flow";
-import { testResultsSchema } from "../schemas/results";
+import { guestOpenAnswersSchema, testResultsSchema } from "../schemas/results";
 import {
   consentRequestSchema, guestAttemptSchema, guestRunSchema, guestSubmissionSchema, publicTestSchema, recentRespondentsSchema, respondentCodeSchema, respondentResultSchema,
   testAttemptSchema, testRunSchema, testSubmissionSchema,
@@ -51,6 +51,7 @@ export function createTestFlowApi(fetcher: typeof fetch = (...args) => fetch(...
     },
     getRun: (slug) => find(apiPaths.publicRun(slug), get, testRunSchema, (run) => run),
     getResults: (id) => find(apiPaths.results(id), get, testResultsSchema),
+    getGuestOpenAnswers: (query) => read(apiPaths.guestOpenAnswers(query), get, 200, guestOpenAnswersSchema),
     startRun: (slug) => read(apiPaths.startRun(slug), { method: "POST" }, 201, testRunSchema, (run) => run),
     finishRun: (slug, id) => read(apiPaths.finishRun(slug, id), { method: "POST" }, 200, testRunSchema, (run) => run),
     beginAttempt: (id, consent, consentVersion) => read(apiPaths.attempts(id),

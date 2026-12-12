@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import type { guestOpenAnswersSchema } from "../schemas/results";
 import type { guestRunSchema, guestSubmissionSchema, respondentResultSchema, testAnswerSchema, testSubmissionSchema } from "../schemas/test-flow";
 import type { TestBlock, TestDraft } from "./test-builder";
 import type { TestResults } from "./results";
@@ -25,6 +26,8 @@ export type GuestRun = z.infer<typeof guestRunSchema> & { clock?: TestRunClock }
 export type GuestAttempt = { status: "ready"; run: TestRun } | { status: "submitted" };
 export type GuestSubmission = z.infer<typeof guestSubmissionSchema>;
 export type RecentRespondent = { runId: string | null; testTitle: string; code: string };
+export type GuestOpenAnswersQuery = { id: string; runId: string; blockId: string; questionId: string; page: number };
+export type GuestOpenAnswers = z.infer<typeof guestOpenAnswersSchema>;
 
 export interface TestFlowApi {
   getTest(slug: string, after?: string): Promise<PublicTest | null>;
@@ -34,6 +37,7 @@ export interface TestFlowApi {
   hasGuestReceipt(): boolean;
   getRun(slug: string): Promise<TestRun | null>;
   getResults(testId: string): Promise<TestResults | null>;
+  getGuestOpenAnswers(query: GuestOpenAnswersQuery): Promise<GuestOpenAnswers>;
   startRun(slug: string): Promise<TestRun>;
   finishRun(slug: string, runId: string): Promise<TestRun>;
   beginAttempt(runId: string, consent: true, consentVersion: string): Promise<TestAttempt>;

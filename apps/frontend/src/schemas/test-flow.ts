@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_QUESTIONS_PER_BLOCK, MAX_TEST_BLOCKS, MAX_WORD_CLOUD_WORD_LENGTH, MAX_WORD_CLOUD_WORDS, RATING_SCALE_VALUES } from "../config/limits";
+import { MAX_GUEST_OPEN_ANSWER_LENGTH, MAX_QUESTIONS_PER_BLOCK, MAX_TEST_BLOCKS, MAX_WORD_CLOUD_WORD_LENGTH, MAX_WORD_CLOUD_WORDS, RATING_SCALE_VALUES } from "../config/limits";
 import { isRespondentCode } from "../lib/respondent-code";
 import type { Question } from "../types/questions";
 import type { PublicTest, TestAnswer } from "../types/test-flow";
@@ -68,6 +68,8 @@ export const guestAttemptSchema = z.discriminatedUnion("status", [
 export const guestSubmissionSchema = z.strictObject({
   reason: z.enum(["manual", "expired", "host_finish"]),
   answers: z.array(z.discriminatedUnion("type", [
+    z.strictObject({ ...key, type: z.literal("open"),
+      value: text.max(MAX_GUEST_OPEN_ANSWER_LENGTH).refine((value) => !value.includes("\0") && !/[\uD800-\uDFFF]/u.test(value)) }),
     singleChoiceAnswer,
     z.strictObject({ ...key, type: z.literal("yes_no"), value: z.enum(["yes", "no"]) }),
     z.strictObject({ ...key, type: z.literal("rating"), value: z.int().min(1).max(Math.max(...RATING_SCALE_VALUES)) }),

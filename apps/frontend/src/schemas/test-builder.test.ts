@@ -7,10 +7,16 @@ const block = {
 };
 const draft = { title: "Проверка опроса", durationMinutes: 5, showWordCloud: true, blocks: [block] };
 
-test("guest mode accepts closed questions and account mode preserves historical drafts", () => {
+test("guest mode accepts open questions without enabling the cloud or binary text fields", () => {
   expect(testDraftSchema.parse(draft).participationMode).toBe("account");
   const guest = { ...draft, showWordCloud: false, participationMode: "guest" };
-  expect(testDraftSchema.safeParse(guest).success).toBe(false);
+  expect(testDraftSchema.safeParse(guest).success).toBe(true);
+  expect(testDraftSchema.safeParse({ ...guest, showWordCloud: true }).success).toBe(false);
+  expect(testDraftSchema.safeParse({
+    ...guest, blocks: [{ ...block, questions: [
+      { ...block.questions[0], type: "yes_no", allowExplanation: true, allowOther: false },
+    ] }],
+  }).success).toBe(false);
   expect(testDraftSchema.safeParse({
     ...guest, blocks: [{ ...block, questions: [
       { ...block.questions[0], type: "yes_no", allowExplanation: false, allowOther: false },

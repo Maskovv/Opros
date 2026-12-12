@@ -1,6 +1,7 @@
 const choices = { yes: "Да", no: "Нет", other: "Другое" } as const;
 
 export const testFlowText = {
+  guestOpenHint: (limit: number) => `До ${limit} символов. Не указывайте имена, контакты и другие личные данные.`,
   guestNickname: "Ник по желанию",
   guestNoNickname: "Без ника",
   guestNicknames: ["Сокол", "Маяк", "Комета", "Волна"],
