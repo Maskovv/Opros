@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { apiError } from "../../common/api-error";
-import { HOST_FINISH_GRACE_SECONDS, MAX_TEST_ANSWERS } from "./testing-domain";
+import {
+  HOST_FINISH_GRACE_SECONDS,
+  MAX_TEST_ANSWERS,
+  multipleChoiceValuesSchema,
+} from "./testing-domain";
 
 export const GUEST_RECEIPT_MS = 60 * 60 * 1000;
 const MAX_GUEST_OPEN_ANSWER_LENGTH = 100;
@@ -27,6 +31,11 @@ const submission = z.strictObject({
           ...reference,
           type: z.literal("single_choice"),
           value: z.uuid().transform((value) => value.toLowerCase()),
+        }),
+        z.strictObject({
+          ...reference,
+          type: z.literal("multiple_choice"),
+          value: multipleChoiceValuesSchema,
         }),
         z.strictObject({
           ...reference,

@@ -14,6 +14,7 @@ import {
   type GuestSubmission,
 } from "./guest-testing-domain";
 import {
+  answerCategoryKeys,
   assertSubmissionAnswers,
   uuidPattern,
   type TestDraft,
@@ -133,13 +134,13 @@ export class GuestTestingService implements OnModuleInit, OnModuleDestroy {
       );
       assertSubmissionAnswers(run.snapshot.blocks, answers, reason);
       const openAnswers = answers.filter(({ type }) => type === "open");
-      const countedAnswers = answers.map(
-        ({ blockId, questionId, type, value }) => ({
-          blockId,
-          questionId,
-          choice: type === "open" ? "answered" : String(value),
-        }),
-      );
+      const countedAnswers = answers.flatMap((answer) => {
+        const { blockId, questionId, type } = answer;
+        const choices = answerCategoryKeys(answer);
+        const keys =
+          type === "multiple_choice" ? [...choices, "answered"] : choices;
+        return keys.map((choice) => ({ blockId, questionId, choice }));
+      });
       if (openAnswers.length) {
         await db.$executeRaw`
           INSERT INTO test_guest_open_answers (run_id, block_id, question_id, text)

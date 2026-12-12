@@ -71,3 +71,20 @@ test("accepts one to three words and a host-finish submission", () => {
   expect(testSubmissionSchema.safeParse({ ...input, words: ["Огонь", " огонь "] }).success).toBe(false);
   expect(testSubmissionSchema.safeParse({ ...input, words: ["По-новому", "по‑новому"] }).success).toBe(false);
 });
+test("validates and requires at least one multiple-choice value in both modes", () => {
+  const ids = ["c2dc89cb-9fef-45ef-b284-f5107c904f8b", "c2dc89cb-9fef-45ef-b284-f5107c904f8c"];
+  const question = { id: "question", type: "multiple_choice" as const, text: "Формат", options: ids.map(id => ({ id, label: id })) };
+  const fixture = { ...testData, blocks: [{ id: "block", questions: [question] }] };
+  const answer = { blockId: "block", questionId: question.id, type: "multiple_choice" as const, value: ids };
+  const guest = { reason: "manual", answers: [answer] };
+  const account = { ...guest, slug: "demo", runId: "run", attemptId: "attempt", consent: true, consentVersion: "fixture" };
+  expect(guestSubmissionSchema.parse(guest).answers).toEqual([answer]);
+  expect(testSubmissionSchema.parse(account).answers).toEqual([answer]);
+  for (const value of [[], [ids[0], ids[0].toUpperCase()], Array(11).fill(ids[0])]) {
+    expect(guestSubmissionSchema.safeParse({ ...guest, answers: [{ ...answer, value }] }).success).toBe(false);
+  }
+  expect(validateBlockAnswers(fixture, "block", [answer])).toEqual([]);
+  expect(validateBlockAnswers(fixture, "block", [{ ...answer, value: [crypto.randomUUID()] }])).toEqual([question.id]);
+  expect(validateBlockAnswers(fixture, "block", [])).toEqual([question.id]);
+  expect(guestSubmissionSchema.safeParse({ ...guest, reason: "expired", answers: [] }).success).toBe(true);
+});

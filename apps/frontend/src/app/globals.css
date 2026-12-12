@@ -136,13 +136,14 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-.test-flow-option input[type="radio"] {
+.test-flow-option input:is([type="radio"], [type="checkbox"]) {
   appearance: auto;
   inline-size: 20px;
   block-size: 20px;
   flex: none;
   accent-color: var(--accent);
 }
+.test-flow-option input[type="checkbox"] { min-height: 0; border: 0; padding: 0; }
 .test-flow-option span { min-inline-size: 0; }
 .test-flow-option:has(input:checked) { border-color: var(--accent); }
 .test-flow-scale button { min-width: 44px; }

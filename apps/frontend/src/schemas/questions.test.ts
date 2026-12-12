@@ -40,3 +40,12 @@ it("validates single-choice labels", () => {
   ] });
   expect(questionDraftSchema.safeParse({ ...draft, options: [options[0], { ...options[1], label: "  ОЧНО " }] }).success).toBe(false);
 });
+it("keeps the same option identities when changing the choice mode", () => {
+  const options = [
+    { id: "c2dc89cb-9fef-45ef-b284-f5107c904f8b", label: "Очно" },
+    { id: "c2dc89cb-9fef-45ef-b284-f5107c904f8c", label: "Онлайн" },
+  ];
+  for (const type of ["single_choice", "multiple_choice"]) {
+    expect(questionDraftSchema.parse({ type, text: "Формат", options })).toEqual({ type, text: "Формат", options });
+  }
+});

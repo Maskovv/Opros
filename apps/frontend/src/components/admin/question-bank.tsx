@@ -80,7 +80,8 @@ export function QuestionBank() {
         <label>{common.search}<input type="search" value={filters.search ?? ""} onChange={(event) => filter({ search: event.target.value })} /></label>
         <label>{text.type}<select value={filters.type ?? ""} onChange={(event) => filter({ type: (event.target.value || undefined) as QuestionListQuery["type"] })}>
           <option value="">{text.allTypes}</option>
-          {Object.entries(text.types).map(([type, label]) => <option key={type} value={type}>{label}</option>)}
+          {Object.entries(text.types).map(([type, label]) =>
+            <option key={type} value={type}>{type === "single_choice" ? text.singleChoiceFilter : label}</option>)}
         </select></label>
         <label>{common.sort}<select value={filters.sort ?? "textAsc"} onChange={(event) => filter({ sort: event.target.value === "textDesc" ? "textDesc" : "textAsc" })}>
           <option value="textAsc">{text.asc}</option><option value="textDesc">{text.desc}</option>

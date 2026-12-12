@@ -32,6 +32,8 @@ export const resultsText = {
   count: "Ответы",
   percent: "Доля",
   distributionDescription: "Распределение ответов по вариантам.",
+  multipleChoiceShare: "Доля среди ответивших. Можно было выбрать несколько вариантов.",
+  selectedOptionsCount: (count: number) => `Отметок: ${count}`,
   scales: { "😭": "Очень плохо", "😊": "Хорошо", "😁": "Очень хорошо" },
   total: "Все варианты",
   totalCount: (count: number) => `Ответов: ${count}`,

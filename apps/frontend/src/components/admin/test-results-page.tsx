@@ -63,11 +63,15 @@ function ResultsContent({ api, data, refreshing, refresh }: {
   const slides = data.blocks.map(({ id, questions }, index) => {
     const selection = selections[id];
     const question = questions.find((item) => item.id === selection?.questionId)
+      ?? (data.submitted === 0 ? questions.find((item) => item.type === "multiple_choice") : undefined)
       ?? questions.find((item) => item.type !== "open") ?? questions[0];
     const charts = CHARTS_BY_QUESTION_TYPE[question.type];
     const kind = charts.find((choice) => choice === selection?.kind) ?? charts[0];
     return { id, question, label: text.block(index + 1), kind, questions, charts };
   });
+  const visibleSlides = data.submitted === 0
+    ? slides.filter(({ questions }) => questions.some(({ type }) => type === "multiple_choice"))
+    : slides;
 
   function select(id: string, value: Selection) {
     setSelections((current) => ({ ...current, [id]: value }));
@@ -84,7 +88,8 @@ function ResultsContent({ api, data, refreshing, refresh }: {
         {!data.demo && <button type="button" className="btn-secondary" onClick={refresh} disabled={refreshing}>{text.refresh}</button>}
       </div>
     </div>
-    {data.submitted === 0 ? <p>{text.empty}</p> : slides.map(({ id, label, question, kind, questions, charts }) =>
+    {data.submitted === 0 && <p>{text.empty}</p>}
+    {visibleSlides.map(({ id, label, question, kind, questions, charts }) =>
       <section className="result-block" key={id} aria-label={label}>
         <h2>{label}</h2>
         {(questions.length > 1 || charts.length > 1) && <div className="result-filters admin-filters">

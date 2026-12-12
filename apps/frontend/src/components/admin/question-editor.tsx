@@ -9,7 +9,7 @@ import type { QuestionDraft } from "../../types/questions";
 export function newQuestionDraft(type: QuestionDraft["type"] = "open", content = ""): QuestionDraft {
   if (type === "rating") return { type, text: content, scale: 5 };
   if (type === "yes_no") return { type, text: content, allowExplanation: false, allowOther: false };
-  if (type === "single_choice") return {
+  if (type === "single_choice" || type === "multiple_choice") return {
     type, text: content, options: Array.from({ length: MIN_SINGLE_CHOICE_OPTIONS }, () => ({ id: createBrowserUuid(), label: "" })),
   };
   return { type, text: content };
@@ -32,8 +32,10 @@ export function QuestionEditor({ draft, onChange, textError }: {
           onChange={(event) => onChange({ ...draft, text: event.target.value })} />
         {textError && <p id={errorId} role="alert" className="error">{textError}</p>}
       </div>
-      <label>{text.type}<select value={draft.type} onChange={(event) => onChange(newQuestionDraft(event.target.value as QuestionDraft["type"], draft.text))}>
-        {Object.entries(text.types).map(([type, label]) => <option key={type} value={type}>{label}</option>)}
+      <label>{text.type}<select value={draft.type === "multiple_choice" ? "single_choice" : draft.type}
+        onChange={(event) => onChange(newQuestionDraft(event.target.value as QuestionDraft["type"], draft.text))}>
+        {Object.entries(text.types).filter(([type]) => type !== "multiple_choice")
+          .map(([type, label]) => <option key={type} value={type}>{label}</option>)}
       </select></label>
       {draft.type === "rating" && <label>{text.scale}
         <select value={draft.scale} onChange={(event) => onChange({ ...draft, scale: event.target.value === "10" ? 10 : 5 })}>
@@ -45,13 +47,13 @@ export function QuestionEditor({ draft, onChange, textError }: {
         <label className="admin-check"><input type="checkbox" checked={draft.allowOther}
           onChange={(event) => onChange({ ...draft, allowOther: event.target.checked })} />{text.allowOther}</label>
       </>}
-      {draft.type === "single_choice" && <SingleChoiceOptions draft={draft} onChange={onChange} />}
+      {(draft.type === "single_choice" || draft.type === "multiple_choice") && <ChoiceOptions draft={draft} onChange={onChange} />}
     </div>
   );
 }
 
-function SingleChoiceOptions({ draft, onChange }: {
-  draft: Extract<QuestionDraft, { type: "single_choice" }>;
+function ChoiceOptions({ draft, onChange }: {
+  draft: Extract<QuestionDraft, { type: "single_choice" | "multiple_choice" }>;
   onChange(draft: QuestionDraft): void;
 }) {
   const { options } = draft;
@@ -65,6 +67,9 @@ function SingleChoiceOptions({ draft, onChange }: {
 
   return <fieldset className="admin-fieldset">
     <legend>{text.options}</legend>
+    <label className="admin-check"><input type="checkbox" checked={draft.type === "multiple_choice"}
+      onChange={(event) => onChange({ ...draft, type: event.target.checked ? "multiple_choice" : "single_choice" })} />
+      {text.allowMultiple}</label>
     <p className="support">{text.optionsLimit(MIN_SINGLE_CHOICE_OPTIONS, MAX_SINGLE_CHOICE_OPTIONS)}</p>
     {options.map((option, index) => <div key={option.id} className="admin-field-row">
       <label>{text.option(index + 1)}
