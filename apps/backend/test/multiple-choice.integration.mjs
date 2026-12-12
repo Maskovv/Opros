@@ -82,14 +82,16 @@ test("account multiple choice stores the UUID array and returns historical label
   assert.equal(registered.status, 201);
   const cookie = registered.headers.getSetCookie().find((item) => item.startsWith("webtest_session=")).split(";")[0];
   const { body: attempt } = await request(`/tests/runs/${run.id}/attempts`, 201, { cookie, body: consent });
-  await request("/tests/submissions", 204, { cookie, body: {
-    slug: id, attemptId: attempt.id, runId: run.id, ...consent, reason: "manual", answers: [answer],
-  } });
+  const bodyFor = (value) => ({
+    slug: id, attemptId: attempt.id, runId: run.id, ...consent, reason: "manual", answers: [{ ...answer, value }],
+  });
+  await request("/tests/submissions", 204, { cookie, body: bodyFor(answer.value) });
+  await request("/tests/submissions", 204, { cookie, body: bodyFor([...answer.value].reverse()) });
   const { body: recent } = await request("/admin/respondents", 200, { cookie: admin });
   const { code } = recent.find((entry) => entry.runId === run.id);
   const { body: respondent } = await request("/admin/respondents/search", 200, { cookie: admin, body: { code } });
   const result = respondent.tests.find(({ test }) => test.slug === id);
-  assert.deepEqual(result.answers, [answer]);
+  assert.deepEqual(result.answers, [{ ...answer, value: [...answer.value].sort() }]);
   assert.deepEqual(result.test.blocks[0].questions[0].options, options);
   await closeWindow(run.id);
   const { body } = await request(`/admin/tests/${id}/results`, 200, { cookie: admin });

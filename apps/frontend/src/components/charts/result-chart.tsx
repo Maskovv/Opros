@@ -23,7 +23,9 @@ export function ResultChart({ question, kind }: { question: QuestionResult; kind
     {question.type === "multiple_choice" && <p className="support">{text.multipleChoiceShare}</p>}
     {table ? <ResultTable question={question} />
       : total === 0 && !choice ? <p>{text.empty}</p> : <figure className="result-chart-figure">
-        <figcaption className="sr-only">{text.charts[kind]}. {text.distributionDescription} {text.totalCount(total)}</figcaption>
+        <figcaption className="sr-only">{text.charts[kind]}. {text.distributionDescription} {
+          question.type === "multiple_choice" ? text.selectedOptionsCount(total) : text.totalCount(total)
+        }</figcaption>
         {kind === "bars" || kind === "pills" ? <LinearChart question={question} pills={kind === "pills"} /> : <>
           {(kind === "donut" || kind === "sunburst") && <CircularChart question={question} sunburst={kind === "sunburst"} />}
           {kind === "stacked" && <StackedChart question={question} />}

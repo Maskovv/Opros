@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type BrowserContext } from "@playwright/test";
 
 const prompt = "Какие форматы встречи вам подходят?";
+const nextPrompt = "Что взять на встречу?";
 const labels = ["Очно", "Дистанционно с записью для участников", "Смешанно"];
 const consentVersion = process.env.NEXT_PUBLIC_CONSENT_VERSION;
 
@@ -24,6 +25,8 @@ test("guest QR keeps multiple choices and uses participant percentages in the re
   const second = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 }, colorScheme: "light" });
   try {
     const { id, data, question } = await createTest(organizer, "guest");
+    const secondBlock = { id: randomUUID(), questions: [{ ...question, id: randomUUID(), text: nextPrompt }] };
+    expect((await organizer.request.put(`/api/admin/tests/${id}`, { data: { ...data, blocks: [...data.blocks, secondBlock] } })).status()).toBe(200);
     const host = await organizer.newPage();
     const phone = await first.newPage();
     const desktop = await second.newPage();
@@ -38,7 +41,7 @@ test("guest QR keeps multiple choices and uses participant percentages in the re
     await expect(host.getByRole("timer")).toBeVisible();
     const changed = { ...data, blocks: [{ ...data.blocks[0], questions: [{
       ...question, type: "single_choice", options: [{ ...question.options[0], label: "Новый вариант" }, ...question.options.slice(1)],
-    }] }] };
+    }] }, secondBlock] };
     expect((await organizer.request.put(`/api/admin/tests/${id}`, { data: changed })).status()).toBe(200);
     for (const page of [phone, desktop]) {
       const group = page.getByRole("group", { name: prompt });
@@ -48,8 +51,8 @@ test("guest QR keeps multiple choices and uses participant percentages in the re
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width);
     }
     const phoneGroup = phone.getByRole("group", { name: prompt });
-    const submit = phone.getByRole("button", { name: "Отправить ответы" });
-    await submit.click();
+    const next = phone.getByRole("button", { name: "Далее", exact: true });
+    await next.click();
     await expect(phone.getByText("Выберите хотя бы один вариант.")).toBeVisible();
     await expect(phoneGroup.getByRole("checkbox", { name: labels[0] })).toBeFocused();
     await phone.keyboard.press("Space");
@@ -58,17 +61,33 @@ test("guest QR keeps multiple choices and uses participant percentages in the re
     await expect(phoneGroup.getByRole("checkbox", { checked: true })).toHaveCount(3);
     await phoneGroup.getByRole("checkbox", { name: labels[2] }).uncheck();
     await phoneGroup.getByRole("checkbox", { name: labels[2] }).check();
+    await next.click();
+    const nextGroup = phone.getByRole("group", { name: nextPrompt });
+    await expect(nextGroup).toBeVisible();
+    await phone.getByRole("button", { name: "Назад", exact: true }).click();
+    await expect(phoneGroup.getByRole("checkbox", { checked: true })).toHaveCount(3);
+    await next.click();
+    await nextGroup.getByRole("checkbox", { name: labels[0] }).check();
     const sent = phone.waitForResponse(response => response.url().endsWith("/submission") && response.request().method() === "POST");
-    await submit.click();
+    await phone.getByRole("button", { name: "Отправить ответы" }).click();
     const accepted = await sent;
     expect(accepted.status()).toBe(204);
     expect((await first.request.post(accepted.url(), { data: accepted.request().postDataJSON() })).status()).toBe(204);
     await desktop.getByRole("checkbox", { name: labels[0] }).check();
+    await desktop.getByRole("button", { name: "Далее", exact: true }).click();
+    const lastChoice = desktop.getByRole("group", { name: nextPrompt }).getByRole("checkbox", { name: labels[0] });
+    await lastChoice.check();
+    await lastChoice.uncheck();
     await desktop.getByRole("button", { name: "Отправить ответы" }).click();
-    for (const page of [phone, desktop]) await expect(page.getByRole("heading", { name: "Спасибо за ответы" })).toBeVisible();
-
+    await expect(desktop.getByText("Выберите хотя бы один вариант.")).toBeVisible();
+    const autoSent = desktop.waitForResponse(response => response.url().endsWith("/submission") && response.request().method() === "POST");
     await host.getByRole("button", { name: "Завершить тест", exact: true }).click();
     await host.getByRole("dialog", { name: "Завершить тест?" }).getByRole("button", { name: "Завершить тест", exact: true }).click();
+    const autoAccepted = await autoSent;
+    expect(autoAccepted.status()).toBe(204);
+    expect(autoAccepted.request().postDataJSON()).toMatchObject({ reason: "host_finish", answers: [{ blockId: data.blocks[0].id }] });
+    expect(autoAccepted.request().postDataJSON().answers).toHaveLength(1);
+    for (const page of [phone, desktop]) await expect(page.getByRole("heading", { name: "Спасибо за ответы" })).toBeVisible();
     const results = await organizer.newPage();
     await results.goto(`/admin/tests/${id}/results`);
     const block = results.getByRole("region", { name: "Блок 1", exact: true });
@@ -77,12 +96,30 @@ test("guest QR keeps multiple choices and uses participant percentages in the re
     await expect(block.getByRole("row", { name: `${labels[0]} 2 100%` })).toBeVisible();
     await expect(block.getByRole("row", { name: `${labels[1]} 1 50%` })).toBeVisible();
     await expect(block.getByRole("row", { name: `${labels[2]} 1 50%` })).toBeVisible();
+    await expect(results.getByRole("region", { name: "Блок 2", exact: true }).getByText("Пропусков: 1")).toBeVisible();
     await expect(results.getByRole("link", { name: "К поиску респондента" })).toHaveCount(0);
     await results.getByRole("button", { name: "Режим показа" }).click();
     const presentation = results.getByRole("dialog");
     await expect(presentation.getByRole("heading", { name: prompt })).toBeVisible();
     await expect(presentation.getByText("2 · 100%")).toBeVisible();
   } finally { await Promise.all([organizer, first, second].map(context => context.close())); }
+});
+
+test("the completed report displays all multiple-choice options without submissions", async ({ browser, baseURL }) => {
+  const organizer = await browser.newContext({ baseURL });
+  try {
+    const { id } = await createTest(organizer, "guest");
+    const host = await organizer.newPage();
+    await host.goto(`/admin/tests/${id}/launch`);
+    await host.getByRole("button", { name: "Старт", exact: true }).click();
+    await host.getByRole("button", { name: "Завершить тест", exact: true }).click();
+    await host.getByRole("dialog", { name: "Завершить тест?" }).getByRole("button", { name: "Завершить тест", exact: true }).click();
+    const results = await organizer.newPage();
+    await results.goto(`/admin/tests/${id}/results`);
+    await expect(results.getByText("Отправок: 0")).toBeVisible();
+    await results.getByRole("button", { name: "Показать как таблицу" }).click();
+    for (const label of labels) await expect(results.getByRole("row", { name: `${label} 0 0%` })).toBeVisible();
+  } finally { await organizer.close(); }
 });
 
 test("signed-in participants can submit multiple options and the profile shows their labels", async ({ browser, baseURL }) => {

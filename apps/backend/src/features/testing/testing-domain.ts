@@ -129,7 +129,8 @@ export const multipleChoiceValuesSchema = z
   .array(id)
   .min(1)
   .max(MAX_CHOICE_OPTIONS)
-  .refine((values) => new Set(values).size === values.length);
+  .refine((values) => new Set(values).size === values.length)
+  .transform((values) => values.toSorted());
 
 const answerSchema = z
   .discriminatedUnion("type", [
