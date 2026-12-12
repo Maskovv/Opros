@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_GUEST_OPEN_ANSWER_LENGTH, MAX_QUESTIONS_PER_BLOCK, MAX_TEST_BLOCKS, MAX_WORD_CLOUD_WORD_LENGTH, MAX_WORD_CLOUD_WORDS, RATING_SCALE_VALUES } from "../config/limits";
+import { MAX_GUEST_OPEN_ANSWER_LENGTH, MAX_QUESTIONS_PER_BLOCK, MAX_SINGLE_CHOICE_OPTIONS, MAX_TEST_BLOCKS, MAX_WORD_CLOUD_WORD_LENGTH, MAX_WORD_CLOUD_WORDS, RATING_SCALE_VALUES } from "../config/limits";
 import { isRespondentCode } from "../lib/respondent-code";
 import type { Question } from "../types/questions";
 import type { PublicTest, TestAnswer } from "../types/test-flow";
@@ -11,8 +11,14 @@ const key = { blockId: text, questionId: text };
 const singleChoiceAnswer = z.strictObject({
   ...key, type: z.literal("single_choice"), value: z.uuid().transform((value) => value.toLowerCase()),
 });
+const multipleChoiceAnswer = singleChoiceAnswer.extend({
+  type: z.literal("multiple_choice"),
+  value: z.array(singleChoiceAnswer.shape.value).min(1).max(MAX_SINGLE_CHOICE_OPTIONS)
+    .refine((values) => new Set(values).size === values.length),
+});
 export const testAnswerSchema = z.discriminatedUnion("type", [
   singleChoiceAnswer,
+  multipleChoiceAnswer,
   z.strictObject({ ...key, type: z.literal("open"), value: text }),
   z.strictObject({ ...key, type: z.literal("rating"), value: z.int().min(1).max(Math.max(...RATING_SCALE_VALUES)) }),
   z.strictObject({
@@ -71,6 +77,7 @@ export const guestSubmissionSchema = z.strictObject({
     z.strictObject({ ...key, type: z.literal("open"),
       value: text.max(MAX_GUEST_OPEN_ANSWER_LENGTH).refine((value) => !value.includes("\0") && !/[\uD800-\uDFFF]/u.test(value)) }),
     singleChoiceAnswer,
+    multipleChoiceAnswer,
     z.strictObject({ ...key, type: z.literal("yes_no"), value: z.enum(["yes", "no"]) }),
     z.strictObject({ ...key, type: z.literal("rating"), value: z.int().min(1).max(Math.max(...RATING_SCALE_VALUES)) }),
   ])).max(MAX_QUESTIONS_PER_BLOCK * MAX_TEST_BLOCKS),
@@ -96,6 +103,9 @@ export function isValidTestAnswer(question: Question, answer: TestAnswer) {
   if (question.type === "single_choice" && answer.type === "single_choice") {
     const optionId = answer.value.toLowerCase();
     return question.options.some(({ id }) => id === optionId);
+  }
+  if (question.type === "multiple_choice" && answer.type === "multiple_choice") {
+    return answer.value.every((value) => question.options.some(({ id }) => id === value.toLowerCase()));
   }
   if (question.type === "yes_no" && answer.type === "yes_no") {
     return (answer.value !== "other" || question.allowOther) && (!answer.explanation || question.allowExplanation);

@@ -6,7 +6,7 @@ import { DEMO_TEST_SLUG } from "../config/test-flow";
 import { DEMO_RESULTS_ID } from "../config/results";
 import { testFlowText } from "../content/test-flow";
 import { createRespondentCode, isRespondentCode } from "../lib/respondent-code";
-import { aggregateQuestion, categoryKeys, summarizeQuestion } from "../lib/result-distribution";
+import { aggregateQuestion, answerCategoryKeys, categoryKeys, summarizeQuestion } from "../lib/result-distribution";
 import { testResultsSchema } from "../schemas/results";
 import { guestSubmissionSchema, isValidTestAnswer, normalizeCloudWord, testSubmissionSchema, validateBlockAnswers } from "../schemas/test-flow";
 import type { TestBuilderApi } from "../types/test-builder";
@@ -130,14 +130,18 @@ export function createMockTestFlow(
       totals.submitted++;
       for (const answer of payload.answers) {
         const questionKey = `${answer.blockId}/${answer.questionId}`;
-        const key = `${questionKey}/${answer.type === "open" ? "answered" : answer.value}`;
+        const categories = answerCategoryKeys(answer);
+        const keys = answer.type === "multiple_choice" ? [...categories, "answered"] : categories;
         if (answer.type === "open") {
           const textKey = `${id}/${questionKey}`;
           const items = guestTexts.get(textKey) ?? [];
           items.push({ id: createId(), text: answer.value });
           guestTexts.set(textKey, items);
         }
-        totals.counts.set(key, (totals.counts.get(key) ?? 0) + 1);
+        for (const category of keys) {
+          const key = `${questionKey}/${category}`;
+          totals.counts.set(key, (totals.counts.get(key) ?? 0) + 1);
+        }
       }
       guestTotals.set(id, totals);
       guestAttempts.set(id, true);
@@ -174,9 +178,12 @@ export function createMockTestFlow(
           blocks: run.test.blocks.map(({ id, questions }) => ({ id, questions: questions.map((question) => {
             const choices = categoryKeys(question);
             const counts = choices.map((choice) => totals?.counts.get(`${id}/${question.id}/${choice}`) ?? 0);
-            const skipped = submitted - counts.reduce((sum, count) => sum + count, 0);
+            const answered = question.type === "multiple_choice"
+              ? totals?.counts.get(`${id}/${question.id}/answered`) ?? 0
+              : counts.reduce((sum, count) => sum + count, 0);
+            const skipped = submitted - answered;
             if (question.type === "open") counts[1] = skipped;
-            return summarizeQuestion(question, counts, skipped);
+            return summarizeQuestion(question, counts, skipped, answered);
           }) })),
         });
       }

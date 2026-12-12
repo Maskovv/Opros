@@ -17,12 +17,12 @@ export const demoResults: FinishedResults = {
   codes: [],
   blocks: [
     { id: "demo-rating", questions: [
-      summarizeQuestion({ id: "rating", text: fixture.rating, type: "rating", scale: 5 }, [1, 2, 4, 6, 3], 1),
-      summarizeQuestion({ id: "open", text: fixture.open, type: "open" }, [12, 5], 5),
+      summarizeQuestion({ id: "rating", text: fixture.rating, type: "rating", scale: 5 }, [1, 2, 4, 6, 3], 1, 16),
+      summarizeQuestion({ id: "open", text: fixture.open, type: "open" }, [12, 5], 5, 12),
     ] },
     { id: "demo-follow-up", questions: [
       summarizeQuestion({ id: "return", text: fixture.consent, type: "yes_no",
-        allowOther: false, allowExplanation: false }, [13, 3], 1),
+        allowOther: false, allowExplanation: false }, [13, 3], 1, 16),
     ] },
   ],
 };

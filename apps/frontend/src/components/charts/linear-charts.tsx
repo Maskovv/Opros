@@ -12,7 +12,8 @@ export function CategoryName({ question, category }: { question: QuestionResult;
 
 export function LinearChart({ question, pills }: { question: QuestionResult; pills: boolean }) {
   const total = question.categories.reduce((sum, item) => sum + item.count, 0);
-  const rows = question.type === "single_choice" ? "result-rows result-choice-rows" : "result-rows";
+  const multiple = question.type === "multiple_choice";
+  const rows = question.type === "single_choice" || multiple ? "result-rows result-choice-rows" : "result-rows";
   return <ul className={pills ? `${rows} result-pills` : rows}>
     {question.categories.map(({ key, count, percent }, index) =>
       <li key={key}>
@@ -23,7 +24,7 @@ export function LinearChart({ question, pills }: { question: QuestionResult; pil
           <span className="result-numbers">{count} <span>·</span> {percent}%</span>
         </span> : <>
           <span aria-hidden="true" className="result-meter">
-            <span style={{ width: `${total ? 100 * count / total : 0}%`, background: chartBackground(index) }} />
+            <span style={{ width: `${multiple ? percent : total ? 100 * count / total : 0}%`, background: chartBackground(index) }} />
           </span>
           <span className="result-numbers">{count} <span>·</span> {percent}%</span>
         </>}

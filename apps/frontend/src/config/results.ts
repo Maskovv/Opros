@@ -5,6 +5,7 @@ export const CHARTS_BY_QUESTION_TYPE = {
   yes_no: ["donut", "bars", "stacked"],
   open: ["bars"],
   single_choice: ["bars"],
+  multiple_choice: ["bars"],
 } as const;
 
 export function testResultsPath(id: string) {

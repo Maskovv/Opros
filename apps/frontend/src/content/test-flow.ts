@@ -25,6 +25,7 @@ export const testFlowText = {
   expired: "Время вышло.",
   sendFailure: "Не удалось отправить ответы. Повторите отправку.",
   missingAnswer: "Ответьте на вопрос.",
+  missingChoice: "Выберите хотя бы один вариант.",
   missingOther: "Укажите свой вариант ответа.",
   choices,
   explanation: "Почему? (необязательно)",

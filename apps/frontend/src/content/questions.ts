@@ -1,6 +1,8 @@
 export const questionText = {
   question: "Вопрос", type: "Тип вопроса", allTypes: "Все типы", add: "Добавить вопрос", edit: "Изменить вопрос",
-  types: { open: "Открытый ответ", rating: "Шкала", yes_no: "Да / Нет", single_choice: "Выбор из вариантов" },
+  types: { open: "Открытый ответ", rating: "Шкала", yes_no: "Да / Нет", single_choice: "Выбор из вариантов", multiple_choice: "Несколько ответов" },
+  singleChoiceFilter: "Один ответ",
+  allowMultiple: "Разрешить выбирать несколько ответов",
   options: "Варианты ответа",
   option: (number: number) => `Вариант ${number}`,
   addOption: "Добавить вариант",

@@ -9,12 +9,14 @@ const categorySchema = z.strictObject({
   percent: z.int().min(0).max(100),
 });
 const questionShape = { id: text, text, skipped: z.int().nonnegative(), categories: z.array(categorySchema).min(1) };
+const choiceCategories = z.array(categorySchema.extend({ key: z.uuid(), label: text })).min(1);
 export const questionResultSchema = z.discriminatedUnion("type", [
   z.strictObject({ ...questionShape, type: z.literal("open") }),
   z.strictObject({ ...questionShape, type: z.literal("yes_no") }),
   z.strictObject({ ...questionShape, type: z.literal("rating"), scale: z.literal(RATING_SCALE_VALUES) }),
   z.strictObject({ ...questionShape, type: z.literal("single_choice"),
-    categories: z.array(categorySchema.extend({ key: z.uuid(), label: text })).min(1) }),
+    categories: choiceCategories }),
+  z.strictObject({ ...questionShape, type: z.literal("multiple_choice"), categories: choiceCategories }),
 ]);
 
 export const wordFrequencySchema = z.strictObject({ word: text, count: z.int().positive() });

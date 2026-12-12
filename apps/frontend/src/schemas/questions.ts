@@ -24,15 +24,17 @@ const singleChoiceQuestion = z.strictObject({
     .refine((options) => new Set(options.map(({ label }) => label.toLowerCase())).size === options.length),
 });
 
-export const questionDraftSchema = z.discriminatedUnion("type", [openQuestion, ratingQuestion, yesNoQuestion, singleChoiceQuestion]);
+const multipleChoiceQuestion = singleChoiceQuestion.extend({ type: z.literal("multiple_choice") });
+export const questionDraftSchema = z.discriminatedUnion("type", [openQuestion, ratingQuestion, yesNoQuestion, singleChoiceQuestion, multipleChoiceQuestion]);
 
 const id = z.uuid();
 export const questionSchema = z.discriminatedUnion("type", [
-  openQuestion.extend({ id }), ratingQuestion.extend({ id }), yesNoQuestion.extend({ id }), singleChoiceQuestion.extend({ id }),
+  openQuestion.extend({ id }), ratingQuestion.extend({ id }), yesNoQuestion.extend({ id }),
+  singleChoiceQuestion.extend({ id }), multipleChoiceQuestion.extend({ id }),
 ]);
 
 export const questionListQuerySchema = adminListQuerySchema.extend({
-  type: z.enum(["open", "rating", "yes_no", "single_choice"]).optional(),
+  type: z.enum(["open", "rating", "yes_no", "single_choice", "multiple_choice"]).optional(),
   sort: z.enum(["textAsc", "textDesc"]).optional(),
 });
 export const questionListSchema = paginatedResponseSchema(questionSchema);

@@ -135,6 +135,10 @@ function formatAnswer(answer: TestAnswer, question: Question) {
   if (answer.type === "single_choice") {
     return (question.type === "single_choice" && question.options.find(({ id }) => id === answer.value)?.label) || text.noAnswer;
   }
+  if (answer.type === "multiple_choice") {
+    return (question.type === "multiple_choice" && question.options.filter(({ id }) => answer.value.includes(id))
+      .map(({ label }) => label).join(" · ")) || text.noAnswer;
+  }
   if (answer.type !== "yes_no") return answer.value;
   return [text.choices[answer.value], answer.other, answer.explanation].filter(Boolean).join(" · ");
 }

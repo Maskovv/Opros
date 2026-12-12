@@ -256,10 +256,10 @@ function TestAttempt({ api, run: snapshot, account, guestNickname, backHref }: {
 
   function update(value: TestAnswer) {
     if (!block || finishing || now() >= deadline) return;
-    setAnswers((current) => [
-      ...current.filter((item) => item.blockId !== value.blockId || item.questionId !== value.questionId),
-      value,
-    ]);
+    setAnswers((current) => {
+      const other = current.filter((item) => item.blockId !== value.blockId || item.questionId !== value.questionId);
+      return value.type === "multiple_choice" && !value.value.length ? other : [...other, value];
+    });
     if (block.questions.some((question) => question.id === value.questionId && isValidTestAnswer(question, value))) {
       setInvalid((current) => current.filter((id) => id !== value.questionId));
     }
@@ -289,7 +289,7 @@ function TestAttempt({ api, run: snapshot, account, guestNickname, backHref }: {
     setInvalid(errors);
     if (errors.length) {
       const field = form.current?.querySelector<HTMLElement>(`[data-question="${errors[0]}"]`);
-      (field?.querySelector<HTMLElement>("[data-other]") ?? field?.querySelector<HTMLElement>("textarea, button, input[type=radio]"))?.focus();
+      (field?.querySelector<HTMLElement>("[data-other]") ?? field?.querySelector<HTMLElement>("textarea, button, input:is([type=radio], [type=checkbox])"))?.focus();
     } else if (last) void submit("manual");
     else setIndex(index + 1);
   }
@@ -356,6 +356,8 @@ function QuestionField({ question, blockId, answer, invalid, guest, change }: {
   const score = answer?.type === "rating" ? answer.value : 0;
   const missingOther = invalid && choice?.value === "other" && !choice.other?.trim();
   const openHint = guest && question.type === "open" ? `${id}-hint` : undefined;
+  const multiple = question.type === "multiple_choice";
+  const selected = answer?.type === "multiple_choice" ? answer.value : [];
 
   return <fieldset className="test-flow-question field" data-question={question.id} aria-describedby={error}>
     <legend>{question.text}</legend>
@@ -367,11 +369,15 @@ function QuestionField({ question, blockId, answer, invalid, guest, change }: {
         value={answer?.type === "open" ? answer.value : ""}
         onChange={(event) => change({ ...base, type: "open", value: event.target.value })} />
     </>}
-    {question.type === "single_choice" && <div className="test-flow-options">
+    {(question.type === "single_choice" || multiple) && <div className="test-flow-options">
       {question.options.map(({ id: value, label }) => <label key={value} className="test-flow-option">
-        <input type="radio" name={id} value={value}
-          checked={answer?.type === "single_choice" && answer.value === value}
-          onChange={() => change({ ...base, type: "single_choice", value })} />
+        <input type={multiple ? "checkbox" : "radio"} name={id} value={value}
+          checked={multiple ? selected.includes(value) : answer?.type === "single_choice" && answer.value === value}
+          onChange={(event) => {
+            if (!multiple) { change({ ...base, type: "single_choice", value }); return; }
+            change({ ...base, type: "multiple_choice",
+              value: event.target.checked ? [...selected, value] : selected.filter((item) => item !== value) });
+          }} />
         <span>{label}</span>
       </label>)}
     </div>}
@@ -400,6 +406,6 @@ function QuestionField({ question, blockId, answer, invalid, guest, change }: {
         })} />
       </label>}
     </>}
-    {invalid && <p id={error} className="error" role="alert">{missingOther ? text.missingOther : text.missingAnswer}</p>}
+    {invalid && <p id={error} className="error" role="alert">{missingOther ? text.missingOther : multiple ? text.missingChoice : text.missingAnswer}</p>}
   </fieldset>;
 }
