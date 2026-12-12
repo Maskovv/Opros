@@ -66,7 +66,7 @@ h1 {
 .field, .legal-notice { display: grid; gap: 8px; }
 .field label { font-weight: 600; }
 .field label, .panel p { overflow-wrap: anywhere; }
-.field input {
+.field input:not([type="radio"]) {
   width: 100%;
   min-height: 44px;
   border: 1px solid var(--border);
@@ -136,7 +136,14 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-.test-flow-option input { flex: none; accent-color: var(--accent); }
+.test-flow-option input[type="radio"] {
+  appearance: auto;
+  inline-size: 20px;
+  block-size: 20px;
+  flex: none;
+  accent-color: var(--accent);
+}
+.test-flow-option span { min-inline-size: 0; }
 .test-flow-option:has(input:checked) { border-color: var(--accent); }
 .test-flow-scale button { min-width: 44px; }
 .test-flow-scale button.btn-secondary[aria-pressed="true"] {
