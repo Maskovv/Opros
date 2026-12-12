@@ -32,7 +32,14 @@
   gap: 8px;
   width: min(100%, 42rem);
 }
-.result-filters select { min-width: 0; max-inline-size: 100%; }
+.result-filters.admin-filters select {
+  appearance: auto;
+  display: block;
+  inline-size: 100%;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .result-rows, .result-legend, .result-sunburst-groups {
   display: grid;
   gap: 8px;
